@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import math
+import os
 import shlex
 import tarfile
 import time
@@ -15,6 +16,9 @@ import docker
 import docker.errors
 
 LABEL = "llm-second-opinion"
+# The pid of the process that started the container: a run killed with SIGTERM skips its
+# cleanup, and the next run removes what such a dead owner left (`remove_orphans`).
+OWNER = "llm-second-opinion.owner"
 # The largest file any process in a task container may write (RLIMIT_FSIZE): a runaway command
 # output log once filled the host disk (109 GB). The writer gets SIGXFSZ past it.
 MAX_FILE_BYTES = 4 * 2**30
@@ -110,11 +114,20 @@ class Runtime:
             nano_cpus=int(cpus * 1e9),
             mem_limit=int(memory_gb * 2**30),
             ulimits=[docker.types.Ulimit(name="fsize", soft=MAX_FILE_BYTES, hard=MAX_FILE_BYTES)],
-            labels={LABEL: name},
+            labels={LABEL: name, OWNER: str(os.getpid())},
             extra_hosts={"host.docker.internal": "host-gateway"},
             volumes=mounts,
         )
         return Container(handle)
+
+    def remove_orphans(self) -> list[str]:
+        """Remove the containers whose owner process is gone; their names (the LABEL)."""
+        removed = []
+        for c in self.client.containers.list(all=True, filters={"label": OWNER}):
+            if not _alive(int(c.labels.get(OWNER) or 0)):
+                c.remove(force=True)
+                removed.append(c.labels.get(LABEL) or c.name)
+        return removed
 
     def _ensure_image(self, image: str) -> None:
         try:
@@ -126,3 +139,15 @@ class Runtime:
                     "ID, so rebuild and validate again (`bench tasks build`, `bench tasks validate`)"
                 ) from None
             self.client.images.pull(image)
+
+
+def _alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:  # someone else's process
+        return True
+    return True

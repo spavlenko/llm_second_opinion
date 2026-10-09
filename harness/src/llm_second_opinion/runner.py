@@ -205,6 +205,9 @@ class Runner:
         test_tasks = self.check_final(items)
         self._record_interrupted()
         todo = [i for i in items if self.ledger.status(i.key) != "done"]
+        if todo:
+            for name in self.runtime.remove_orphans():
+                self.echo(f"removed a container a killed run left: {name}")
         skipped = [Outcome(i.key, "skipped") for i in items if i not in todo]
         if skipped:
             self.echo(f"skipping {len(skipped)} item(s) already done")

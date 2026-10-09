@@ -9,7 +9,7 @@ from mlflow import MlflowClient
 
 from llm_second_opinion.cli import main
 from llm_second_opinion.grading import grade, run_tests
-from llm_second_opinion.runtime import Runtime
+from llm_second_opinion.runtime import LABEL, OWNER, Runtime
 from llm_second_opinion.tasks import Manifest
 
 TOY_IMAGE = "llm-second-opinion/toy:1"
@@ -90,6 +90,33 @@ def test_agent_edits_to_test_patch_files_are_reset_before_grading(toy):
             assert graded.reason == expected, graded.log
         finally:
             box.remove()
+
+
+def test_containers_of_a_dead_run_are_removed(toy):
+    """A run killed with SIGTERM leaves its containers; the next run removes them, and only
+    them: a live owner's container stays."""
+    runtime = Runtime()
+    dead = runtime.client.containers.run(
+        TOY_IMAGE, "sleep infinity", detach=True, labels={LABEL: "orphan", OWNER: "999999"}
+    )
+    live = runtime.start(TOY_IMAGE, cpus=1, memory_gb=0.25, name="live")
+    try:
+        assert "orphan" in runtime.remove_orphans()
+        with pytest.raises(docker.errors.NotFound):
+            dead.reload()
+        assert live.exec("true").exit_code == 0
+    finally:
+        live.remove()
+        if _exists(dead):
+            dead.remove(force=True)
+
+
+def _exists(container) -> bool:
+    try:
+        container.reload()
+    except docker.errors.NotFound:
+        return False
+    return True
 
 
 def test_gold_patch_resolves(box, toy):

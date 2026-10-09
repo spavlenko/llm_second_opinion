@@ -45,6 +45,9 @@ class FakeRuntime:
         self.live += 1
         return FakeContainer(self)
 
+    def remove_orphans(self):
+        return []
+
 
 class FakeAgent:
     name = "fake"
