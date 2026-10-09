@@ -124,8 +124,12 @@ Interim results, on `dev` only (nothing has touched `test`); details in
 - **Qwen stops; it does not get lost.** 91% of failed runs end with Qwen declaring the task
   done. Build failures on "interface" tasks are hidden tests calling names the issue never
   gives; no advice helps there.
-- **Running now:** `H-case-back` on the 20 held-out `dev` tasks, and replays of the tuning
-  runs that ask which consults decide the outcome (so far: the closing consult never did).
+- **Held out:** `H-case-back` on 20 unseen `dev` tasks, 2 seeds: 35% vs A0 28% and
+  `L-best3` 37–40%. On logic tasks 50% (A0 33%, `L-best3` 44–49%); on interface tasks 7%
+  (A0 19%): Kimi designs from the issue, the hidden tests expect the upstream name, which
+  Qwen sometimes recalls.
+- **Which consults matter:** replaying runs with advice vs a neutral reply at a consult, the
+  last consult never changed an outcome (0 / 10), the first once; value is mid-run.
 
 Built and tested:
 - **Task pipeline:** arm64 images from per-repository recipes, gold-patch validation, frozen

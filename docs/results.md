@@ -109,6 +109,49 @@ Over the logged Qwen dev runs, before spending Kimi on stuck handling:
 So the lever is the stop: what the closing review and the acceptance check make Qwen test
 before it says "done".
 
+### Held-out tasks (2026-10-09)
+
+`H-case-back` on the 20 `dev` tasks the loop never saw, 2 seeds: **14 / 40**. Per-task mean
+resolved, against the gate-a0 runs of the same tasks (9 per task) and their `L-best3` picks:
+
+| Tasks | `H-case-back` | A0 | `L-best3` local | `L-best3` review | oracle |
+| --- | --- | --- | --- | --- | --- |
+| All 20 | 35% | 28% | 37% | 40% | 52% |
+| Logic (13) | **50%** | 33% | 44% | 49% | 56% |
+| Interface (7) | 7% | 19% | 24% | 24% | 43% |
+
+- **Interface tasks** are those whose hidden tests use a name the upstream fix adds, absent
+  from the base repository (`git grep` in the task image) and from the issue. There Kimi
+  makes things worse: it designs from the issue (accessors instead of
+  `JSON_PRIVATE_UNLESS_TESTED`, `get_int64` instead of `get_int64_t`), and 93% of runs fail
+  to build. Qwen alone sometimes recalls the upstream name: A0 json-2352 wins reproduce the
+  upstream patch. Recall is a confound, not a skill the advisor can supply.
+- **Logic tasks:** one advised run beats A0 by 17 points and matches the best of three
+  Qwen runs picked by a Kimi review.
+- **Advice quality** (`bench uptake`, judged against the upstream fix): 128 consults, right
+  78, partly 39, wrong 10; right advice followed 70 / 78. Wrong verdicts are mostly approvals of
+  a finished wrong fix (6 / 10).
+- **The closing review does not separate right from wrong** on new tasks: "Done" 13 times,
+  8 of those runs failed; "Not done" 5 times, 3 resolved anyway.
+- **Kimi drops correct advice under pushback** (fmt-2158, json-3543): when Qwen argues,
+  Kimi agrees, and the hidden tests check what it first asked for.
+- Kimi: ~520k tokens over 128 consults (~13k per run).
+
+### Which consults change the outcome (replay, 2026-10-09)
+
+Each of the 10 loop `H-case-back` runs replayed up to a consult (pi re-executes the logged
+calls; 41–94 tool results rebuilt, all equal but timings and build-output order), then went
+on with live Qwen given either Kimi's logged answer or "the advisor could not be reached".
+
+| Fork | Outcome differs (advice vs neutral) | Notes |
+| --- | --- | --- |
+| Last consult | 0 / 10 | every branch ends as its source |
+| First consult | 1 / 10 | json-2019 s0: advice resolved, neutral failed tests |
+
+Two runs (json-2225 s0, simdjson-644 s0) resolve from the last fork but fail from the first in
+both branches: a consult in between, or the logged path, decided them. Kimi's value is in the
+middle of the run, not in the closing review; next, fork at every consult of those two.
+
 ## Cost and exposure
 
 | Run | Consults | Kimi tokens in / out |
@@ -131,7 +174,8 @@ for redaction. Every brief is stored with its run.
 
 ## Next
 
-1. `H-case-back` on the 20 held-out `dev` tasks; if it holds, the full gate (25 tasks × 3
-   seeds, paired with A0 and `L-best3`).
+1. Advisor holds its ground (changes advice only on new evidence) and a recall control
+   (report gaps with and without interface tasks); then the full gate (25 tasks × 3 seeds,
+   paired with A0 and `L-best3`).
 2. `H-case-stuck` on the 5 loop tasks once Kimi's weekly quota resets; then the stop: an
    acceptance check that reaches the hidden tests' context (user namespace, sibling types).
