@@ -1,0 +1,48 @@
+# Middle consults of the two loop runs that fail when forked at the first consult (both
+# branches) and resolve when forked at the last: json-2225 s0 and simdjson-644 s0, 4 consults
+# each. Fork at consults 2 and 3, advice vs neutral; which consult decided the run?
+#   bench run experiments/replay-middle.yaml --parallel 4
+name: replay-middle
+tasks: ../tasks/manifests/mswe-full-cpp-v1.yaml
+split: dev
+task_ids:
+  - nlohmann__json-2225
+  - simdjson__simdjson-644
+seeds: 1   # seed s replays the source run of seed s
+limits: {wall_minutes: 40, max_turns: 80}
+execution: {parallel: 4, cpus: 4, memory_gb: 6, grade_minutes: 20}
+
+models:
+  local:
+    base_url: "${LOCAL_MODEL_URL}"
+    model: qwen3.8-27b
+    reasoning_effort: medium
+    temperature: 0.6
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+    headers: {"${LOCAL_SESSION_HEADER}": "${LOCAL_SESSION}"}
+    header_env: {"${LOCAL_AUTH_HEADER}": LOCAL_AUTH_KEY}
+
+agents:
+  c2-advice:
+    adapter: pi
+    version: "0.99.1"
+    options: &pi
+      context_window: 140000
+      max_output_tokens: 60000
+      thinking_level_map:
+        {"off": none, minimal: low, low: low, medium: medium, high: xhigh, xhigh: xhigh, max: xhigh}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+      replay: {experiment: loop-case, arm: H-case-back, consult: 2, branch: advice}
+  c2-neutral: {adapter: pi, version: "0.99.1", options: {<<: *pi,
+    replay: {experiment: loop-case, arm: H-case-back, consult: 2, branch: neutral}}}
+  c3-advice: {adapter: pi, version: "0.99.1", options: {<<: *pi,
+    replay: {experiment: loop-case, arm: H-case-back, consult: 3, branch: advice}}}
+  c3-neutral: {adapter: pi, version: "0.99.1", options: {<<: *pi,
+    replay: {experiment: loop-case, arm: H-case-back, consult: 3, branch: neutral}}}
+
+arms:
+  - {name: R-c2-advice, agent: c2-advice, executor: local}
+  - {name: R-c2-neutral, agent: c2-neutral, executor: local}
+  - {name: R-c3-advice, agent: c3-advice, executor: local}
+  - {name: R-c3-neutral, agent: c3-neutral, executor: local}

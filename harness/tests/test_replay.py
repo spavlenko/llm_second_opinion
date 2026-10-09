@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from llm_second_opinion.replay import NEUTRAL, NoFork, build, recording
+from llm_second_opinion.replay import NEUTRAL, NoFork, build, recording, summary_calls
 
 
 def assistant(*calls, text="", thinking="hm"):
@@ -76,3 +76,27 @@ def test_recording_carries_thinking_and_calls():
     assert r["message"]["reasoning_content"] == "hm" and r["message"]["content"] == "Let me look."
     assert r["message"]["tool_calls"][0]["function"] == {"name": "bash", "arguments": '{"x": 1}'}
     assert r["usage"]["prompt_tokens"] == 10
+
+
+def test_logged_compactions_before_the_fork_become_summaries(tmp_path):
+    run_dir(tmp_path)
+    lines = (tmp_path / "pi.jsonl").read_text().splitlines()
+    split = "Prior.\n\n---\n\n**Turn Context (split turn):**\n\nPrefix.\n\n<read-files>\na.h\n</read-files>"
+    before = {"type": "compaction_end", "result": {"summary": split}}
+    after = {"type": "compaction_end", "result": {"summary": "Late."}}
+    lines.insert(5, json.dumps(before))  # after the refused edit, before consult 1
+    lines.append(json.dumps(after))
+    (tmp_path / "pi.jsonl").write_text("\n".join(lines) + "\n")
+    recordings, _ = build(tmp_path, "last", "advice")
+    assert [r["message"]["content"] for r in recordings if r.get("summary")] == [
+        "Prior.",
+        "Prefix.",
+    ]
+    assert len([r for r in recordings if not r.get("summary")]) == 4
+
+
+def test_summary_calls_skip_an_unchanged_history():
+    split = "No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nP"
+    assert summary_calls(split, None) == ["P"]
+    assert summary_calls("S1\n\n---\n\n**Turn Context (split turn):**\n\nP", "S1") == ["P"]
+    assert summary_calls("Whole.\n\n<modified-files>\nb.h\n</modified-files>", None) == ["Whole."]

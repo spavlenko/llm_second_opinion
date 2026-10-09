@@ -5,7 +5,7 @@ import urllib.request
 
 import pytest
 
-from llm_second_opinion.mock_server import MockServer
+from llm_second_opinion.mock_server import SUMMARIZATION, MockServer
 
 # Skip the macOS system proxy lookup, which can take tens of seconds.
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -79,3 +79,27 @@ def test_records_from_upstream_then_replays(start, tmp_path):
 
     replayer = start(path)
     assert json.loads(post(replayer, REQUEST))["choices"][0]["message"]["content"] == "real"
+
+
+SUMMARIZE = {"model": "qwen", "messages": [
+    {"role": "system", "content": SUMMARIZATION + " Do NOT continue the conversation."},
+    {"role": "user", "content": "# Conversation ..."}]}  # fmt: skip
+
+
+def test_compaction_calls_take_summaries_not_recordings(start, tmp_path):
+    upstream = start(write_recordings(tmp_path / "up.jsonl", {"message": {"content": "live"}}))
+    server = start(
+        [{"message": {"content": "one"}}, {"summary": True, "message": {"content": "logged"}}],
+        upstream=upstream.url,
+    )
+    assert json.loads(post(server, SUMMARIZE))["choices"][0]["message"]["content"] == "logged"
+    # No logged summary left: the call goes live and the next recording stays in place.
+    assert json.loads(post(server, SUMMARIZE))["choices"][0]["message"]["content"] == "live"
+    assert json.loads(post(server, REQUEST))["choices"][0]["message"]["content"] == "one"
+
+
+def test_recorded_compaction_calls_are_marked(start, tmp_path):
+    upstream = start(write_recordings(tmp_path / "up.jsonl", {"message": {"content": "sum"}}))
+    path = tmp_path / "rec.jsonl"
+    post(start(path, upstream=upstream.url), SUMMARIZE)
+    assert json.loads(path.read_text())["summary"] is True

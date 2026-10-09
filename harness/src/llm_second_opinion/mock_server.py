@@ -12,7 +12,9 @@ logged run over to the live model at its fork. Recordings may carry the model's 
 `reasoning_content`.
 
 A recording without `usage` is answered with a made-up one (`mock_usage`), and a usage
-preflight request is answered without using up a recording.
+preflight request is answered without using up a recording. Recordings marked `"summary": true`
+answer pi's compaction calls (`is_summarization`) in their own order, apart from the others: a
+replay need not compact where its source did. Without one left, such a call goes upstream.
 """
 
 from __future__ import annotations
@@ -26,6 +28,17 @@ from pathlib import Path
 from typing import Any
 
 from llm_second_opinion.metering import PREFLIGHT_HEADER
+
+# pi's compaction calls (compaction/utils.js SUMMARIZATION_SYSTEM_PROMPT) start with this.
+SUMMARIZATION = "You are a context summarization assistant."
+
+
+def is_summarization(body: dict[str, Any]) -> bool:
+    system = next((m for m in body.get("messages") or [] if m.get("role") == "system"), {})
+    content = system.get("content")
+    if isinstance(content, list):
+        content = "".join(str(b.get("text") or "") for b in content if isinstance(b, dict))
+    return str(content or "").startswith(SUMMARIZATION)
 
 
 def load_recordings(path: Path) -> list[dict[str, Any]]:
@@ -69,9 +82,9 @@ class MockServer(HTTPServer):
         super().__init__(address, _Handler)
         # Given as a list, recordings stay in memory: upstream completions are not saved.
         self.recordings_path = recordings if isinstance(recordings, Path) else None
-        self.recordings = (
-            load_recordings(recordings) if isinstance(recordings, Path) else list(recordings)
-        )
+        loaded = load_recordings(recordings) if isinstance(recordings, Path) else list(recordings)
+        self.recordings = [r for r in loaded if not r.get("summary")]
+        self.summaries = [r for r in loaded if r.get("summary")]
         self.served = 0
         self.upstream = upstream.rstrip("/") if upstream else None
         self.upstream_api_key = upstream_api_key
@@ -89,6 +102,14 @@ class MockServer(HTTPServer):
         return f"http://{host}:{port}/v1"
 
     def complete(self, body: dict[str, Any]) -> dict[str, Any] | None:
+        if self.summaries and is_summarization(body):
+            return self.summaries.pop(0)
+        if self.upstream and is_summarization(body):
+            entry = self._fetch_upstream(body)
+            if self.recordings_path:
+                with self.recordings_path.open("a") as f:
+                    f.write(json.dumps({**entry, "summary": True}) + "\n")
+            return entry
         if self.served < len(self.recordings):
             entry = self.recordings[self.served]
         elif self.upstream:

@@ -92,6 +92,41 @@ def _addendum(section: str) -> str:
     return m.group(1) if m else section
 
 
+SPLIT_TURN = "\n\n---\n\n**Turn Context (split turn):**\n\n"
+
+
+def summary_calls(summary: str, previous: str | None) -> list[str]:
+    """The model answers behind a logged compaction summary, in call order. pi's `compact()`
+    merges a history summary and, on a split turn, a turn-prefix summary, then appends the file
+    lists; the history call is skipped when there is nothing new to summarize."""
+    summary = re.sub(
+        r"(\n\n<(read|modified)-files>\n.*?\n</\2-files>)+$", "", summary, flags=re.DOTALL
+    )
+    if SPLIT_TURN not in summary:
+        return [summary]
+    history, prefix = summary.split(SPLIT_TURN, 1)
+    skipped = history in ("No prior history.", previous)
+    return [prefix] if skipped else [history, prefix]
+
+
+def compactions(pi: list[dict], replies: int) -> list[str]:
+    """The summary answers of pi's auto-compactions before the `replies`-th assistant message.
+    Compaction calls the model too; the mock server answers those calls from this list
+    (`MockServer` summaries), since the replay need not compact where the source did."""
+    out: list[str] = []
+    count, previous = 0, None
+    for e in pi:
+        m = e.get("message") if e.get("type") == "message_end" else None
+        if isinstance(m, dict) and m.get("role") == "assistant":
+            count += m.get("stopReason") not in ("error", "aborted")
+        elif e.get("type") == "compaction_end" and (e.get("result") or {}).get("summary"):
+            if count >= replies:
+                break
+            out += summary_calls(e["result"]["summary"], previous)
+            previous = e["result"]["summary"]
+    return out
+
+
 def fork_number(rows: list[dict], consult: int | str) -> int:
     """The fork consult's number (1-based) from `consult_rows`."""
     if isinstance(consult, int):
@@ -149,6 +184,8 @@ def build(src: Path, consult: int | str, branch: str) -> tuple[list[dict], dict[
             break
     if fork_id is None:
         raise NoFork(f"{src}: consult {k} not found in pi.jsonl")
+    recordings += [{"summary": True, "message": {"content": s}, "finish_reason": "stop"}
+                   for s in compactions(pi, len(recordings))]  # fmt: skip
 
     # Messages the plugin appended at a turn's end (closing report, come back), by turn number,
     # up to the fork: a turn_end count, as replay.ts keeps it.
