@@ -117,13 +117,15 @@ resolved, against the gate-a0 runs of the same tasks (9 per task) and their `L-b
 | Tasks | `H-case-back` | A0 | `L-best3` local | `L-best3` review | oracle |
 | --- | --- | --- | --- | --- | --- |
 | All 20 | 35% | 28% | 37% | 40% | 52% |
-| Logic (13) | **50%** | 33% | 44% | 49% | 56% |
-| Interface (7) | 7% | 19% | 24% | 24% | 43% |
+| Logic (12) | **46%** | 35% | 44% | 50% | 58% |
+| Interface (8) | 19% | 18% | 25% | 25% | 42% |
 
 - **Interface tasks** are those whose hidden tests use a name the upstream fix adds, absent
-  from the base repository (`git grep` in the task image) and from the issue. There Kimi
+  from the base repository (`git grep` in the task image) and from the issue, or a name the
+  fix moves into a public scope (fmt-1407: `internal::has_formatter` to `fmt::has_formatter`;
+  added to the split after the hold-case run, which moved it from logic to interface). There Kimi
   makes things worse: it designs from the issue (accessors instead of
-  `JSON_PRIVATE_UNLESS_TESTED`, `get_int64` instead of `get_int64_t`), and 93% of runs fail
+  `JSON_PRIVATE_UNLESS_TESTED`, `get_int64` instead of `get_int64_t`), and 13 of 16 runs fail
   to build. Qwen alone sometimes recalls the upstream name: A0 json-2352 wins reproduce the
   upstream patch. Recall is a confound, not a skill the advisor can supply.
 - **Logic tasks:** one advised run beats A0 by 17 points and matches the best of three
@@ -137,6 +139,18 @@ resolved, against the gate-a0 runs of the same tasks (9 per task) and their `L-b
   Kimi agrees, and the hidden tests check what it first asked for.
 - Kimi: ~520k tokens over 128 consults (~13k per run).
 
+### Holding ground (`H-case-hold`, 2026-10-09)
+
+The advisor keeps earlier advice until an experiment or test output refutes it
+(`prompts/case/advisor_system_hold.md`). On the 13 held-out logic tasks (as split then), 2 seeds:
+**8 / 26** resolved against `H-case-back` 13 / 26 (11 vs 8 of 24 without fmt-1407, now an
+interface task). Uptake shows why this says little about the prompt: Kimi was right at the
+first consult in 13 / 26 runs against 19 / 26, before there is earlier advice to hold. The
+first report decides the framing (fmt-1407: the executor proposed `is_formattable`, Kimi
+endorsed it with a false claim about upstream). The paragraph did change Kimi's follow-ups
+(22 / 53 name what an experiment refutes or what still stands, against 11 / 102), mostly as
+revision on evidence. Not adopted.
+
 ### Which consults change the outcome (replay, 2026-10-09)
 
 Each of the 10 loop `H-case-back` runs replayed up to a consult (pi re-executes the logged
@@ -149,8 +163,19 @@ on with live Qwen given either Kimi's logged answer or "the advisor could not be
 | First consult | 1 / 10 | json-2019 s0: advice resolved, neutral failed tests |
 
 Two runs (json-2225 s0, simdjson-644 s0) resolve from the last fork but fail from the first in
-both branches: a consult in between, or the logged path, decided them. Kimi's value is in the
-middle of the run, not in the closing review; next, fork at every consult of those two.
+both branches: a consult in between, or the logged path, decided them. `replay-middle` forked
+both at consults 2 and 3 (4 consults each):
+
+| Run | Consult 2 (advice / neutral) | Consult 3 (advice / neutral) |
+| --- | --- | --- |
+| simdjson-644 s0 | failed / failed | **resolved** / failed |
+| json-2225 s0 | failed / failed | failed / failed |
+
+simdjson-644's consult 3 (an `own` consult, "Not done: the documented behaviour lives at
+element level, you left it as pointer semantics") made the difference. json-2225 fails from
+every fork before consult 4 in both branches, so no consult decided it: the executor's own
+logged path between consults 3 and 4 did. Across 24 replayed pairs, advice changed 2 outcomes,
+neither at the closing review (json-2019 s0 consult 1, simdjson-644 s0 consult 3). Each branch is one live continuation, so a single sample.
 
 ## Cost and exposure
 

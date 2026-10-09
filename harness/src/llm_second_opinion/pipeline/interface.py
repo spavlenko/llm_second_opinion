@@ -5,8 +5,10 @@ mentions and that the base repository does not have (`git grep` in the task imag
 header the tests include that the fix creates, or a file the test patch creates that the fix
 wires in (Multi-SWE-bench splits patches by path, so a source file named like a test, e.g.
 `catch_test_case_info_hasher.cpp`, lands in the test patch and the fix only adds it to the
-build). An agent
-can only match such a name by designing as the maintainers did or by recalling their fix,
+build), or a
+name the tests reach under a qualifier the base repository never uses for it while it uses
+another (the fix moved it: fmt-1407 tests `fmt::has_formatter`, the base has only
+`internal::has_formatter`). An agent can only match such a name by designing as the maintainers did or by recalling their fix,
 so results are reported with and without these tasks (`bench report --exclude`).
 """
 
@@ -19,6 +21,10 @@ from collections.abc import Callable
 from llm_second_opinion.tasks import Task
 
 NAME = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{4,}\b")
+# Overlapping, so `a::b::name` yields both `a::b` and `b::name`.
+QUALIFIED = re.compile(r"(?=\b([A-Za-z_]\w*)::([A-Za-z_]\w{4,})\b)")
+# Code only: changelogs and docs name other libraries' scopes (json's `Json::Value`, jsoncpp).
+SOURCES = "-- '*.h' '*.hh' '*.hpp' '*.hxx' '*.ipp' '*.inl' '*.c' '*.cc' '*.cpp' '*.cxx'"
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 _STRINGS_AND_COMMENTS = re.compile(r'//.*|/\*.*?\*/|"(?:\\.|[^"\\])*"')
 
@@ -29,13 +35,20 @@ def _added(patch: str, sign: str) -> list[str]:
     return [line[1:] for line in lines if line.startswith(sign) and not line.startswith(sign * 3)]
 
 
+def _code(lines: list[str]) -> list[str]:
+    return [_STRINGS_AND_COMMENTS.sub(" ", line) for line in lines
+            if not line.lstrip().startswith(("*", "/*", "#include", "# include"))]  # fmt: skip
+
+
 def _code_names(lines: list[str]) -> set[str]:
-    out: set[str] = set()
-    for line in lines:
-        if line.lstrip().startswith(("*", "/*", "#include", "# include")):
-            continue
-        out |= set(NAME.findall(_STRINGS_AND_COMMENTS.sub(" ", line)))
-    return out
+    return {n for line in _code(lines) for n in NAME.findall(line)}
+
+
+def qualified(task: Task) -> list[str]:
+    """`scope::name` forms the tests' added code uses that the issue does not mention."""
+    found = {f"{q}::{n}" for line in _code(_added(task.test_patch, "+"))
+             for q, n in QUALIFIED.findall(line)}  # fmt: skip
+    return sorted(f for f in found if f not in task.problem_statement)
 
 
 def _new_files(patch: str) -> set[str]:
@@ -57,14 +70,31 @@ def candidates(task: Task) -> tuple[list[str], list[str]]:
     return names, headers
 
 
-def lookup_command(names: list[str], headers: list[str]) -> str:
-    """A shell command for the task's workdir printing each name or header it lacks."""
+def lookup_checks(names: list[str], headers: list[str], scoped: list[str] = ()) -> list[str]:
+    """Shell commands for the task's workdir printing each name or header it lacks, and each
+    `scope::name` it never writes that way while it qualifies the name otherwise."""
     checks = [f"git grep -qw -e {shlex.quote(n)} || echo {shlex.quote(n)}" for n in names]
+    for q in scoped:
+        name = q.rsplit("::", 1)[1]
+        scope = q.rsplit("::", 1)[0]
+        # The base qualifies other names with this scope (not a test's own namespace or
+        # template parameter) and this name with another scope, never with this one.
+        known = "(^|[^A-Za-z0-9_])" + scope + "::"
+        other = "[A-Za-z0-9_]::" + name + "([^A-Za-z0-9_]|$)"
+        checks.append(
+            f"git grep -qw -e {shlex.quote(q)} {SOURCES} "
+            f"|| ! git grep -qE {shlex.quote(known)} {SOURCES} "
+            f"|| ! git grep -qE {shlex.quote(other)} {SOURCES} || echo {shlex.quote(q)}"
+        )
     checks += [
         f"git ls-files | grep -qE {shlex.quote('(^|/)' + re.escape(h) + '$')} || echo {shlex.quote(h)}"
         for h in headers
     ]
-    return "; ".join(checks) or "true"
+    return checks
+
+
+def lookup_command(names: list[str], headers: list[str], scoped: list[str] = ()) -> str:
+    return "; ".join(lookup_checks(names, headers, scoped)) or "true"
 
 
 def wired(task: Task) -> list[str]:
@@ -77,5 +107,9 @@ def new_names(task: Task, run: Callable[[str], str]) -> list[str]:
     """The names, headers and files the hidden tests need from the fix; `run` executes a
     shell command in the task's base repository and returns its output. Empty: a logic task."""
     names, headers = candidates(task)
-    found = run(lookup_command(names, headers)).split() if names or headers else []
+    checks = lookup_checks(names, headers, qualified(task))
+    # In batches: a test patch can use hundreds of qualified names, past the exec size limit.
+    found = [
+        n for i in range(0, len(checks), 40) for n in run("; ".join(checks[i : i + 40])).split()
+    ]
     return found + wired(task)

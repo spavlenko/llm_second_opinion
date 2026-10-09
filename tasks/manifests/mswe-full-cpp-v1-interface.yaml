@@ -40,6 +40,7 @@ catchorg__Catch2-1616:
 - warmup
 - warmup_time
 - weighted_average_quantile
+- Catch::Benchmark
 - projects/SelfTest/IntrospectiveTests/InternalBenchmark.tests.cpp
 catchorg__Catch2-2187: []
 catchorg__Catch2-2288: []
@@ -50,7 +51,8 @@ catchorg__Catch2-2849:
 - AnsiSkippingString
 fmtlib__fmt-1361:
 - compute_float_boundaries
-fmtlib__fmt-1407: []
+fmtlib__fmt-1407:
+- fmt::has_formatter
 fmtlib__fmt-2070: []
 fmtlib__fmt-2158: []
 fmtlib__fmt-2292: []

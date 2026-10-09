@@ -1,4 +1,4 @@
-from llm_second_opinion.pipeline.interface import candidates, lookup_command, new_names
+from llm_second_opinion.pipeline.interface import candidates, lookup_command, new_names, qualified
 from llm_second_opinion.tasks import Task
 
 GOLD = """\
@@ -69,3 +69,19 @@ def test_a_logic_task_needs_no_lookup():
         update={"gold_patch": "", "test_patch": TESTS.split("diff --git a/tests")[0]}
     )
     assert new_names(t, lambda cmd: (_ for _ in ()).throw(AssertionError(cmd))) == []
+
+
+def test_a_name_the_fix_moves_to_another_scope():
+    """fmt-1407: the fix moves `has_formatter` out of `internal`; the tests use
+    `fmt::has_formatter`, a form the base repository never writes."""
+    tests = '+  static_assert(fmt::has_formatter<int, ctx>::value, "");  // other::ignored\n'
+    t = task().model_copy(update={"gold_patch": "", "test_patch": tests})
+    assert qualified(t) == ["fmt::has_formatter"]
+    commands = []
+
+    def run(cmd):
+        commands.append(cmd)
+        return "fmt::has_formatter\n"
+
+    assert new_names(t, run) == ["fmt::has_formatter"]
+    assert "'[A-Za-z0-9_]::has_formatter([^A-Za-z0-9_]|$)'" in commands[0]

@@ -220,8 +220,10 @@ The pilot below waits for the go/no-go gate.
                 0/10 outcomes, first 1/10; 2 runs were decided by a middle consult
           - [x] Compaction calls answered from logged summaries, apart from the replies
                 (`replay-loop-compaction` reran the 2 corrupted json-2225 s0 forks)
-          - [ ] Fork at every consult of the runs a middle consult decided (json-2225 s0,
-                simdjson-644 s0)
+          - [x] Fork at every consult of the runs a middle consult decided (json-2225 s0,
+                simdjson-644 s0): `replay-middle`, consults 2 and 3. simdjson-644: consult 3
+                decided it; json-2225: no consult did (all forks before 4 fail)
+          - [ ] More seeds per fork: one live continuation per branch is a single sample
         - [ ] Ablation arms, one consult kind off each (`experiment_report`, `closing_report`,
               `come_back_turns`), for the paper
         - [ ] Then: skip consults that rarely change the outcome, by rule
@@ -240,14 +242,18 @@ The pilot below waits for the go/no-go gate.
 - [ ] Faster builds: a shared ccache for run-tests and grading (same base sources recompiled
       every run; replays are all repeats). Builds already use `-j` = container CPU cap; the
       12 cores are full at 4–5 containers × 4. Needs a task-image change → between experiments
-- [ ] Advisor holds its ground: when the executor contradicts earlier advice, Kimi changes its
+- [x] Advisor holds its ground: when the executor contradicts earlier advice, Kimi changes its
       answer only on new evidence (an experiment's output), not on the executor's say-so or
-      claims about upstream (fmt-2158, json-3543 s0 in lab notes). An ablation arm vs H-case-back
+      claims about upstream (fmt-2158, json-3543 s0 in lab notes). An ablation arm vs H-case-back:
+      `hold-case` 8/26 vs 13/26, gap already at consult 1 (uptake), not adopted
+- [ ] Same-code rerun of H-case-back on the logic holdout (it predates the empty-answer fix),
+      before reading arm gaps of a few runs
 - [ ] Recall control
   - [x] Interface tasks (`bench tasks interface`): the hidden tests use a name only the fix
         brings in (absent from the base repo and the issue, `git grep` in the task image), a
         header the fix creates, or a file the test patch creates that the fix wires in.
-        12/60 dev tasks (`tasks/manifests/mswe-full-cpp-v1-interface.yaml`)
+        13/60 dev tasks (fmt-1407 by its moved scope;
+        `tasks/manifests/mswe-full-cpp-v1-interface.yaml`)
   - [x] `bench report --exclude`: every gap with and without interface tasks
   - [ ] Flag runs whose patch contains those names (recall, not design)
   - [ ] Probe recall per task (Qwen asked for the upstream fix with no repo); prefer tasks
