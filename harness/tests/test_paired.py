@@ -178,3 +178,23 @@ def test_report_command_prints_and_writes_pairs(exp, repo, tmp_path):
     assert float(rows[0]["diff"]) == 0.25
     bad = CliRunner().invoke(main, [*args, "--baseline", "nope"])
     assert bad.exit_code == 1 and "no arm named 'nope'" in bad.output
+
+
+def test_report_leaves_out_interface_tasks(exp, tmp_path):
+    ledger = Ledger(tmp_path / "runs/paired/ledger.sqlite")
+    for r in rows_for(exp):
+        key = ItemKey("paired", r["arm"], r["task"], r["seed"], r["config_hash"])
+        ledger.start(key)
+        ledger.finish(key, "done", resolved=r["resolved"], exit_reason="finished", turns=1,
+                      duration_s=1.0)  # fmt: skip
+    flagged = tmp_path / "interface.yaml"
+    flagged.write_text("t1: [new_name]\nt2: [other]\nt3: []\n")
+    pairs_csv = tmp_path / "pairs.csv"
+    args = ["report", str(tmp_path / "paired.yaml"), "--runs-dir", str(tmp_path / "runs")]
+    result = CliRunner().invoke(
+        main, [*args, "--exclude", str(flagged), "--pairs-csv", str(pairs_csv)]
+    )
+    assert result.exit_code == 0, result.output
+    assert "leaving out 2 interface task(s)" in result.output
+    # Without t1 and t2, H's wins are gone: only its loss on t4 is left.
+    assert float(next(csv.DictReader(pairs_csv.open()))["diff"]) == -0.25

@@ -215,6 +215,11 @@ def run(
 )
 @click.option("--baseline", help="Arm to compare the others with [default: A0 when present].")
 @click.option("--ceiling", help="Arm for the share of the gap closed [default: A4 when present].")
+@click.option(
+    "--exclude",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Leave out the tasks this `bench tasks interface` file flags (interface tasks).",
+)
 def report(
     experiment: str,
     runs_dir: Path,
@@ -222,6 +227,7 @@ def report(
     pairs_csv: Path | None,
     baseline: str | None,
     ceiling: str | None,
+    exclude: Path | None,
 ) -> None:
     """Summarize finished work items per arm from the ledger, with paired comparisons and
     the total spend. Also writes RUNS_DIR/<experiment>/reports/<time>.json (and report.json)."""
@@ -234,6 +240,14 @@ def report(
     attempts = ledger.attempts(exp.name)
     sessions = ledger.sessions(exp.name)
     selected = exp.select(Manifest.from_yaml(exp.tasks)).tasks
+    if exclude:
+        import yaml
+
+        flagged = {t for t, names in (yaml.safe_load(exclude.read_text()) or {}).items() if names}
+        selected = [t for t in selected if t.id not in flagged]
+        rows = [r for r in rows if r["task"] not in flagged]
+        attempts = [a for a in attempts if a["task"] not in flagged]
+        click.echo(f"leaving out {len(flagged)} interface task(s) ({exclude})")
     images = {t.id: task_image(t) for t in selected}
     hashes = recorded_hashes(exp, ledger.fingerprints(exp.name))
     try:
@@ -258,6 +272,8 @@ def report(
     click.echo()
     click.echo(format_diagnostics(diagnostics, [a.name for a in exp.arms]))
     record = report_record(exp, summaries, pairs, front, spent, rows, sessions, diagnostics)
+    if exclude:
+        record["excluded_tasks"] = sorted(flagged)
     click.echo(f"wrote {write_report_json(record, runs_dir / exp.name)}")
     if csv_path:
         write_csv(current_rows(exp, rows, hashes, images), csv_path)
@@ -941,3 +957,42 @@ def tasks_freeze(
         smoke_out = out.with_name(f"{out.stem}-smoke{out.suffix}")
         small.to_yaml(smoke_out, header.replace("Frozen task set", "Smoke subset"))
         click.echo(f"{len(small.tasks)} smoke task(s) -> {smoke_out}")
+
+
+@tasks.command("interface")
+@click.argument("manifest", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--out", type=click.Path(dir_okay=False, path_type=Path), required=True)
+@click.option(
+    "--split", type=click.Choice(["dev", "test", "all"]), default="dev", show_default=True
+)
+@click.option("--parallel", type=click.IntRange(min=1), default=4, show_default=True)
+def tasks_interface(manifest: Path, out: Path, split: str, parallel: int) -> None:
+    """Find interface tasks: the hidden tests use a name only the upstream fix brings in
+    (`pipeline/interface.py`). Writes task id -> those names (empty: a logic task); pass the
+    file to `bench report --exclude` to report without them. Starts each task's image."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import yaml
+
+    from llm_second_opinion.pipeline.interface import new_names
+    from llm_second_opinion.runtime import Runtime
+
+    runtime = Runtime()
+    tasks_ = [t for t in Manifest.from_yaml(manifest).tasks if split in ("all", t.split)]
+
+    def classify(task) -> list[str]:
+        container = runtime.start(task.image, cpus=1, memory_gb=1, name=f"interface-{task.id}")
+        try:
+            return new_names(task, lambda cmd: container.exec(cmd, workdir=task.workdir).output)
+        finally:
+            container.remove()
+
+    with ThreadPoolExecutor(parallel) as pool:
+        found = dict(zip([t.id for t in tasks_], pool.map(classify, tasks_), strict=True))
+    header = (
+        f"# Interface tasks of {manifest.name} ({split}): names the hidden tests need from the\n"
+        f"# fix; written by `bench tasks interface`. Empty: a logic task.\n"
+    )
+    out.write_text(header + yaml.safe_dump(found, sort_keys=True, width=100))
+    flagged = sum(bool(v) for v in found.values())
+    click.echo(f"{flagged} interface task(s) of {len(found)} -> {out}")

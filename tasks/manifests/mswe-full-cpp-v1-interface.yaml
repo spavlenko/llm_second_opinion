@@ -1,0 +1,130 @@
+# Interface tasks of mswe-full-cpp-v1.yaml (dev): names the hidden tests need from the
+# fix; written by `bench tasks interface`. Empty: a logic task.
+catchorg__Catch2-1614: []
+catchorg__Catch2-1616:
+- BENCHMARK_ADVANCED
+- BenchmarkFunction
+- CATCH_CONFIG_ENABLE_BENCHMARKING
+- Chronometer
+- ChronometerConcept
+- Fibonacci
+- FloatDuration
+- OutlierClassification
+- Timing
+- analyse
+- benchmarkConfidenceInterval
+- benchmarkIndex
+- benchmarkNoAnalysis
+- benchmarkResamples
+- benchmarkSamples
+- bootstrap
+- classify_outliers
+- confidence_interval
+- default_clock
+- erfc_inv
+- estimate_clock_resolution
+- high_mild
+- high_severe
+- low_mild
+- low_severe
+- lower_bound
+- measure
+- meter
+- normal_cdf
+- normal_quantile
+- outlier_variance
+- run_for_at_least
+- samples_seen
+- standard_deviation
+- upper_bound
+- warmup
+- warmup_time
+- weighted_average_quantile
+- projects/SelfTest/IntrospectiveTests/InternalBenchmark.tests.cpp
+catchorg__Catch2-2187: []
+catchorg__Catch2-2288: []
+catchorg__Catch2-2394:
+- src/catch2/internal/catch_test_case_info_hasher.cpp
+- src/catch2/internal/catch_test_case_info_hasher.hpp
+catchorg__Catch2-2849:
+- AnsiSkippingString
+fmtlib__fmt-1361:
+- compute_float_boundaries
+fmtlib__fmt-1407: []
+fmtlib__fmt-2070: []
+fmtlib__fmt-2158: []
+fmtlib__fmt-2292: []
+fmtlib__fmt-2310: []
+fmtlib__fmt-2317: []
+fmtlib__fmt-2394: []
+fmtlib__fmt-2940: []
+fmtlib__fmt-3248: []
+fmtlib__fmt-3537: []
+fmtlib__fmt-3569: []
+fmtlib__fmt-3713: []
+fmtlib__fmt-3727: []
+fmtlib__fmt-3729: []
+fmtlib__fmt-3734: []
+fmtlib__fmt-3819: []
+fmtlib__fmt-3912: []
+nlohmann__json-1138: []
+nlohmann__json-1221: []
+nlohmann__json-1555: []
+nlohmann__json-18: []
+nlohmann__json-2019: []
+nlohmann__json-2225:
+- NLOHMANN_DEFINE_TYPE_INTRUSIVE
+- NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE
+nlohmann__json-2297: []
+nlohmann__json-2332: []
+nlohmann__json-2352:
+- JSON_TESTS_PRIVATE
+nlohmann__json-2576: []
+nlohmann__json-2989: []
+nlohmann__json-3073: []
+nlohmann__json-3446:
+- JSON_HAS_RANGES
+- JSON_USE_LEGACY_DISCARDED_VALUE_COMPARISON
+- __GLIBCXX__
+- compares_unordered
+- legacy
+- partial_ordering
+nlohmann__json-3463: []
+nlohmann__json-3514: []
+nlohmann__json-3543: []
+nlohmann__json-3564: []
+nlohmann__json-3590:
+- NLOHMANN_JSON_NAMESPACE
+nlohmann__json-3601: []
+nlohmann__json-3605:
+- JSON_USE_GLOBAL_UDLS
+- json_literals
+nlohmann__json-3664: []
+nlohmann__json-4512: []
+nlohmann__json-4525: []
+nlohmann__json-4537: []
+nlohmann__json-508: []
+nlohmann__json-708: []
+nlohmann__json-807: []
+simdjson__simdjson-1896: []
+simdjson__simdjson-2178: []
+simdjson__simdjson-524: []
+simdjson__simdjson-543:
+- IO_ERROR
+- errortests
+- load_many
+- tests/errortests.cpp
+simdjson__simdjson-545: []
+simdjson__simdjson-559:
+- SIMDJSON_EXCEPTIONS
+simdjson__simdjson-644: []
+simdjson__simdjson-949:
+- get_array
+- get_bool
+- get_int64_t
+- get_object
+- get_uint64_t
+- is_bool
+- is_int64_t
+- is_uint64_t
+simdjson__simdjson-958: []
