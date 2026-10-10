@@ -663,6 +663,45 @@ def recall(experiment: str, runs_dir: Path, interface_file: Path) -> None:
 
 
 @main.command()
+@click.argument(
+    "experiments", nargs=-1, required=True, type=click.Path(exists=True, dir_okay=False)
+)
+@RUNS_DIR
+@click.option(
+    "--examples", is_flag=True, help="Also print up to 5 matched lines and spans per arm."
+)
+def exposure(experiments: tuple[str, ...], runs_dir: Path, examples: bool) -> None:
+    """How much of the project's code reached the advisor, per experiment and arm, over every
+    stored attempt (see `exposure.py`). Offline; writes RUNS_DIR/<experiment>/exposure.json."""
+    import json
+    from dataclasses import asdict
+
+    from llm_second_opinion.exposure import experiment_exposure
+
+    click.echo("experiment\tarm\tsent\tprose\tprose_code\tfenced\tspans\tspans_verbatim\ttexts_with_code"
+               "\toutput\toutput_code\tcode_field\tcode_field_code")  # fmt: skip
+    for path in experiments:
+        exp = _load(path)
+        exp_dir = runs_dir / exp.name
+        if not exp_dir.is_dir():
+            raise click.ClickException(f"no runs in {exp_dir}")
+        tasks = {t.id: t for t in Manifest.from_yaml(exp.tasks).tasks}
+        arms = experiment_exposure(exp_dir, tasks)
+        (exp_dir / "exposure.json").write_text(
+            json.dumps({a: asdict(e) for a, e in arms.items()}, indent=1) + "\n"
+        )
+        for arm, e in sorted(arms.items()):
+            click.echo("\t".join(str(v) for v in (
+                exp.name, arm, e.sent, e.lines["prose"], e.code_lines["prose"], e.fenced, e.spans, e.spans_verbatim,
+                e.texts_with_code, e.lines["output"], e.code_lines["output"],
+                e.lines["code_field"], e.code_lines["code_field"],
+            )))  # fmt: skip
+            if examples:
+                for x in e.examples + [f"span: {s}" for s in e.span_examples]:
+                    click.echo(f"  {x}")
+
+
+@main.command()
 @click.option(
     "--out",
     type=click.Path(file_okay=False, path_type=Path),
@@ -732,7 +771,13 @@ def tasks() -> None:
 
 
 @tasks.command("import")
-@click.option("--dataset", type=click.Choice(["mini", "full"]), default="mini", show_default=True)
+@click.option(
+    "--dataset",
+    type=click.Choice(["mini", "full", "live"]),
+    default="mini",
+    show_default=True,
+    help="Multi-SWE-bench mini or full, or SWE-bench-Live full (Python; --language ignored).",
+)
 @click.option("--language", default="c++", show_default=True)
 @click.option("--instance", multiple=True, help="Only this instance id (repeatable).")
 @click.option("--name", help="Candidate set name [default: mswe-<dataset>-<language>].")
@@ -751,12 +796,20 @@ def tasks_import(
     cache: Path,
     work_dir: Path,
 ) -> None:
-    """Import Multi-SWE-bench instances as candidates (dataset pinned to a revision)."""
+    """Import Multi-SWE-bench or SWE-bench-Live instances as candidates (dataset pinned to a
+    revision)."""
     from llm_second_opinion.pipeline.multi_swe_bench import import_candidates
+    from llm_second_opinion.pipeline.swe_bench_live import import_live
 
-    name = name or f"mswe-{dataset}-{language.replace('+', 'p')}"
+    if dataset == "live":
+        name = name or "live-python"
+    else:
+        name = name or f"mswe-{dataset}-{language.replace('+', 'p')}"
     try:
-        cset = import_candidates(dataset, language, cache, set(instance) or None)
+        if dataset == "live":
+            cset = import_live(cache, set(instance) or None)
+        else:
+            cset = import_candidates(dataset, language, cache, set(instance) or None)
     except (ValueError, OSError) as e:
         raise click.ClickException(str(e)) from e
     path = work_dir / name / "candidates.yaml"
@@ -764,7 +817,7 @@ def tasks_import(
     repos = Counter(c.repo for c in cset.candidates)
     click.echo(f"{len(cset.candidates)} candidate(s) from {cset.source} -> {path}")
     for repo, n in repos.most_common():
-        click.echo(f"  {repo:<24} {n}")
+        click.echo(f"  {repo:<34} {n}")
 
 
 def _candidates(work_dir: Path, name: str, only: tuple[str, ...]):

@@ -5,7 +5,7 @@
 name: toy
 tasks: ../tasks/manifests/toy-v1.yaml
 seeds: 2
-limits: {wall_minutes: 5, max_turns: 10}
+limits: {wall_minutes: 5, max_turns: 10, internet: true}
 execution: {parallel: 4, cpus: 1, memory_gb: 0.5}
 
 models:

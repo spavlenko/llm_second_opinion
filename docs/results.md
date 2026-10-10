@@ -214,6 +214,35 @@ prose to Kimi (lab notes), so the block stays local but its content partly does 
 All three are at L3 (unredacted): the gate measures whether help works at all before paying
 for redaction. Every brief is stored with its run.
 
+**Exposure audit** (`bench exposure`, 2026-10-10, offline). Every text sent to Kimi, split by
+brief section. A *code line* is a sent line that looks like code and matches, normalised, a
+line of source the executor saw (read tool, `cat`/`sed`/… of files, its patch, the gold
+patch, the interface notes); issue lines never count. A *span* is a code-like `inline span`
+of 12+ characters in prose (shell commands left out); *verbatim* spans are substrings of
+such a source line.
+
+| Experiment, arm | Sent | Code lines in prose | Fenced blocks | Spans (verbatim) | Texts with code | Code-field lines (code) |
+| --- | --- | --- | --- | --- | --- | --- |
+| gate-evidence H-evidence | 170 | 178 / 2039 | 43 | 211 (116) | 63 | 785 (258) |
+| gate-phase H-phase | 195 | 0 / 390 | 0 | 0 | 0 | 111 (27) |
+| holdout-case H-case-back | 150 | 0 / 606 | 0 | 129 (56) | 39 | none |
+| hold-case H-case-back / -hold | 168 | 0 / 672 | 0 | 115 (58) | 37 | none |
+| loop-case, 7 case arms | 147 | 0 / 588 | 0 | 78 (27) | 23 | none |
+| bounds-case, 2 arms | 64 | 0 / 256 | 0 | 14 (3) | 7 | none |
+| interview-case H-case-interview | 36 | 0 / 170 | 0 | 7 (2) | 4 | none |
+| interface-given H-case-back | 54 | 0 / 216 | 0 | 59 (28) | 16 | none |
+
+- The case brief has no code field, and Qwen pastes no code line or block into it. The older
+  default/evidence briefs carry code by design (`{{code}}`, `{{edits}}`, `{{evidence}}`).
+- About one case brief in five (126 of 619) still carries code as inline spans. The verbatim ones are
+  one-line fragments (`friend BasicJsonType;`, `#define JSON_USE_GLOBAL_UDLS 0`,
+  `size_and_type.first != string_t::npos`); the rest are made-up examples and restated
+  signatures (`uint32_t operator()(TestCaseInfo const&) const`).
+- The output section carries 20 lines of raw output by design: mostly compiler, linker and
+  assert diagnostics on Qwen's own repro files, which quote the failing line.
+- Only the prompt limits this. A deployment that must keep code local needs a filter on the
+  executor's text (strip spans, cap diagnostics) and an audit like this one per run.
+
 ## Lessons for the harness
 
 - **Measure the advisor's input first.** Two arms ran before anyone read what Kimi was shown.

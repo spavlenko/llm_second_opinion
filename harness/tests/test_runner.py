@@ -34,16 +34,32 @@ class FakeContainer:
     def remove(self):
         self.runtime.live -= 1
 
+    def allow_host_port(self, port):
+        self.runtime.ports.add(port)
+
 
 class FakeRuntime:
     def __init__(self):
         self.started = 0
         self.live = 0
+        self.offline = []  # per started container
+        self.ports = set()  # host ports the gate opened
+        self.closed = False
 
-    def start(self, image, cpus, memory_gb, name, volumes=None):
+    def start(self, image, cpus, memory_gb, name, volumes=None, offline=False):
         self.started += 1
         self.live += 1
+        self.offline.append(offline)
         return FakeContainer(self)
+
+    def gate(self):
+        return self
+
+    def allow(self, port):
+        self.ports.add(port)
+
+    def close(self):
+        self.closed = True
 
     def remove_orphans(self):
         return []
@@ -136,6 +152,16 @@ def test_every_item_runs_is_graded_and_leaves_artifacts(repo, tmp_path, agent):
     assert row["image_id"] == TOY
 
 
+def test_containers_are_offline_unless_the_experiment_allows_internet(repo, tmp_path, agent):
+    runner = make_runner(repo, tmp_path)
+    runner.run()
+    assert runner.runtime.offline == [True] * 8 and runner.runtime.closed
+    online = make_runner(repo, tmp_path / "o", exp=experiment(
+        repo, limits={"wall_minutes": 1, "max_turns": 5, "internet": True}))  # fmt: skip
+    online.run()
+    assert online.runtime.offline == [False] * 8
+
+
 def test_items_are_seed_major(repo, tmp_path, agent):
     keys = [str(i.key) for i in make_runner(repo, tmp_path).items()]
     assert keys == [
@@ -187,11 +213,11 @@ class FlakyGrading(FakeRuntime):
         super().__init__()
         self.fails = fails
 
-    def start(self, image, cpus, memory_gb, name, volumes=None):
+    def start(self, image, cpus, memory_gb, name, volumes=None, offline=False):
         if name.startswith("grade") and self.fails:
             self.fails -= 1
             raise RuntimeError("docker is down")
-        return super().start(image, cpus, memory_gb, name, volumes)
+        return super().start(image, cpus, memory_gb, name, volumes, offline)
 
 
 def test_failed_grading_is_retried_without_running_the_agent_again(repo, tmp_path, agent):

@@ -16,7 +16,7 @@ task_ids:
   - fmtlib__fmt-2158
   - fmtlib__fmt-1407
 seeds: 3
-limits: {wall_minutes: 40, max_turns: 80}
+limits: {wall_minutes: 40, max_turns: 80, internet: true}
 execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
 
 models:

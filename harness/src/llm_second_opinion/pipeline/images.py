@@ -41,9 +41,13 @@ class GccRange(Strict):
 class Recipe(Strict):
     url: str
     parser: str
-    gcc: list[GccRange] = Field(min_length=1)
+    # C++ recipes pick GCC by PR number; Python recipes give no GCC and get the base commit's
+    # date (BASE_DATE) to pin their dependencies.
+    gcc: list[GccRange] = Field(default_factory=list)
 
     def gcc_for(self, number: int) -> str:
+        if not self.gcc:
+            return ""
         for r in self.gcc:
             if r.matches(number):
                 return r.version
@@ -105,6 +109,7 @@ def build_image(
             # entirely from cache keeps the image ID the manifest pins.
             "docker", "build", "--provenance=false", "-t", tag, "--iidfile", str(iidfile),
             "--build-arg", f"GCC={gcc}", "--build-arg", f"JOBS={jobs}",
+            "--build-arg", f"BASE_DATE={base_date}",
             "--progress", "plain", str(ctx),
         ]  # fmt: skip
         start = time.monotonic()

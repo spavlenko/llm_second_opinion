@@ -121,6 +121,13 @@ def test_arms_without_an_advisor_keep_their_hash(repo):
     assert toy.config_hash(toy.arm("gold")) == "84562adef09adc5f"
 
 
+def test_offline_runs_get_new_hashes_and_internet_runs_keep_theirs(repo):
+    toy = Experiment.from_yaml(repo / "experiments/toy.yaml")
+    assert toy.limits.internet  # every experiment before 2026-10-10 ran with internet
+    offline = toy.model_copy(update={"limits": toy.limits.model_copy(update={"internet": False})})
+    assert offline.config_hash(offline.arm("gold")) != "84562adef09adc5f"
+
+
 def test_advisor_arm_hash_is_pinned(repo):
     # Pinned on 2026-10-03 with the pre-pilot default prompts (executor does the work, the
     # advisor gives a second opinion) and contract defaults (consult rules, size targets,

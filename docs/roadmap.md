@@ -128,7 +128,19 @@ Step 2 carries the most risk: arm64 build problems only show up during validatio
 - [x] Leakage and re-identification scorers (`leaked_units`, `role_map_leaks`, `--probe` with a
       memorisation floor)
 - [ ] Run the probe on the pilot's briefs per level (top-1/top-3 against the floor)
-- [ ] SWE-bench-Live import
+- [x] SWE-bench-Live import (`--dataset live`, pytest parser, Python recipes for conan and
+      datamodel-code-generator; `live-smoke-v1`, 10 tasks, all kept)
+  - [x] Smoke step 1: A0 7/20 (35%), 6 of 10 tasks at 0/2
+  - [x] ~~Smoke step 2: A4 at 2 seeds~~ stopped after 2 items to save Kimi quota; metric is
+        H − A0 instead (spec Decision log)
+  - [x] Python wording of the advisor prompts (`prompts/case-python`)
+  - [x] H-case-back at 2 seeds, with internet: 4/20 vs A0 7/20 (0.26M Kimi tokens)
+  - [x] Offline task containers (`limits.internet`, default false; gate container)
+  - [x] Offline A0 rerun (no Kimi): 4/20 (online 7/20)
+  - [ ] C++ holdout offline: H-case-back and A0, 20 tasks x 2 seeds (`holdout-offline`)
+  - [ ] Later ablation: internet with a block list of the fix sources (after the offline result)
+  - [x] C++ results re-read without the attempts that used the network
+  - [ ] Plugin: read pytest failures (summary line, `FAILED` ids) for the brief and triggers
 
 ## Before the pilot — devtest findings
 
@@ -261,8 +273,14 @@ The pilot below waits for the go/no-go gate.
       `hold-case` 8/26 vs 13/26, gap already at consult 1 (uptake), not adopted
 - [ ] Same-code rerun of H-case-back on the logic holdout (it predates the empty-answer fix),
       before reading arm gaps of a few runs
-- [ ] Exposure audit (no Kimi): count code lines, signatures and paths in every brief Kimi got;
-      Qwen restates declarations in prose (interface-given), so count those too
+- [x] Exposure audit (no Kimi): count code lines, signatures and paths in every brief Kimi got;
+      Qwen restates declarations in prose (interface-given), so count those too.
+      `bench exposure`: case arms 0 pasted code lines or blocks; ~1 brief in 5 has code-like
+      inline spans (about 40% verbatim one-line fragments); output carries raw diagnostics
+- [ ] Executor-text filter: strip code spans, cap diagnostics before the brief leaves; measure
+      the cost in resolve rate
+- [ ] Flaky: `test_pi_consults_the_advisor_through_the_plugin`, the advisor span is sometimes
+      missing under the `consult` tool span (2 of 4 runs, 2026-10-10)
 - [ ] Recall control
   - [x] Interface tasks (`bench tasks interface`): the hidden tests use a name only the fix
         brings in (absent from the base repo and the issue, `git grep` in the task image), a

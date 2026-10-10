@@ -235,6 +235,8 @@ class Runner:
                 if self.tracker:
                     self._log_summaries()
                     self.tracker.close()
+                if self._runtime is not None and hasattr(self._runtime, "close"):
+                    self._runtime.close()
         return skipped + outcomes
 
     def _record_interrupted(self) -> None:
@@ -263,6 +265,9 @@ class Runner:
         self.proxy = MeteringProxy(self.proxy_host, env=env).start()
         try:
             self.echo(f"metering model calls through {self.proxy_host}:{self.proxy.port}")
+            if not self.exp.limits.internet:
+                self.runtime.gate().allow(self.proxy.port)
+                self.echo("task containers are offline: they reach only the metering proxy")
             if self.preflight:
                 endpoints = {k: self.exp.models[k] for k in sorted(keys)}
                 stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(started))
@@ -808,7 +813,8 @@ class Runner:
     ) -> Iterator[Container]:
         """A capped container that is removed however the block exits."""
         exe = self.exp.execution
-        box = self.runtime.start(image, exe.cpus, exe.memory_gb, name, volumes)
+        offline = {} if self.exp.limits.internet else {"offline": True}
+        box = self.runtime.start(image, exe.cpus, exe.memory_gb, name, volumes, **offline)
         try:
             yield box
         finally:

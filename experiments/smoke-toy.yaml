@@ -5,7 +5,7 @@
 name: smoke-toy
 tasks: ../tasks/manifests/toy-v1.yaml
 seeds: 1
-limits: {wall_minutes: 10, max_turns: 20}
+limits: {wall_minutes: 10, max_turns: 20, internet: true}
 execution: {parallel: 4, cpus: 1, memory_gb: 1}
 
 models:

@@ -35,7 +35,31 @@ def ctest(log: str, lower: bool = False) -> dict[str, Outcome]:
     return results
 
 
+# `pytest -rA` summary lines: `PASSED tests/a.py::test_x[1 2]`, `FAILED tests/a.py::t - msg`.
+_PYTEST = re.compile(r"^(PASSED|FAILED|ERROR|XFAIL|XPASS|SKIPPED)\s+(\S.*?)(?:\s+-\s.*)?$")
+_PYTEST_OUTCOME: dict[str, Outcome] = {
+    "PASSED": "passed", "XPASS": "passed", "FAILED": "failed", "ERROR": "failed",
+    "XFAIL": "skipped", "SKIPPED": "skipped",
+}  # fmt: skip
+
+
+def pytest(log: str) -> dict[str, Outcome]:
+    """Outcomes from `pytest -rA` summary lines; a failure wins over a pass (a test that
+    passes and then errors in teardown). Skips without a test id (`SKIPPED [1] a.py:3: why`)
+    are left out."""
+    results: dict[str, Outcome] = {}
+    for line in log.splitlines():
+        m = _PYTEST.match(line)
+        if not m or m.group(2).startswith("["):
+            continue
+        outcome = _PYTEST_OUTCOME[m.group(1)]
+        if results.get(m.group(2)) != "failed":
+            results[m.group(2)] = outcome
+    return results
+
+
 PARSERS: dict[str, Callable[[str], dict[str, Outcome]]] = {
+    "pytest": pytest,
     "ctest": ctest,
     # Multi-SWE-bench lower-cases Catch2's test names.
     "ctest-lower": lambda log: ctest(log, lower=True),

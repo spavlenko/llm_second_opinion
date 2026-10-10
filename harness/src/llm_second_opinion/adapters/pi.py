@@ -108,8 +108,17 @@ these names and signatures:
 """
 
 
+# The sentence of PROMPT that `Task.environment` replaces (Python tasks). Not in the
+# fingerprint either: the manifest version is in the config hash.
+BUILD_NOTE = """The project is configured and built in /build; `/opt/lso/run-tests` rebuilds
+it and runs the test suite (a few minutes)."""
+assert BUILD_NOTE in PROMPT
+
+
 def task_prompt(task: Task) -> str:
     prompt = PROMPT.format(workdir=task.workdir, problem_statement=task.problem_statement)
+    if task.environment:
+        prompt = prompt.replace(BUILD_NOTE, task.environment.strip(), 1)
     if task.interface:
         prompt += INTERFACE.format(interface=task.interface.strip())
     return prompt
@@ -293,6 +302,7 @@ class PiAdapter:
         mock = MockServer((default_proxy_host(), 0), recordings, upstream=host_url(ex.base_url),
                           upstream_timeout_s=3600, upstream_headers=headers)  # fmt: skip
         threading.Thread(target=mock.serve_forever, daemon=True).start()
+        box.allow_host_port(mock.server_address[1])
         local = ex.model_copy(update={"base_url": mock.url, "api_key_env": None, "headers": {},
                                       "header_env": {}})  # fmt: skip
         return local, mock

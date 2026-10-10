@@ -1,0 +1,6 @@
+#!/bin/sh
+# run-tests for Python tasks: pytest on the given test files or directories (the whole suite
+# without arguments), in /testbed. Grading passes the files the test patch touches and parses
+# the `-rA` summary lines. LSO_PYTEST_ARGS (set in the task image) adds project options.
+cd /testbed || exit 2
+exec python -m pytest -rA -p no:cacheprovider $LSO_PYTEST_ARGS "$@"

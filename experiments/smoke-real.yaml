@@ -6,7 +6,7 @@ name: smoke-real
 tasks: ../tasks/manifests/mswe-mini-cpp-v2-smoke.yaml
 split: dev
 seeds: 1
-limits: {wall_minutes: 30, max_turns: 60}
+limits: {wall_minutes: 30, max_turns: 60, internet: true}
 execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
 
 models:

@@ -27,7 +27,7 @@ task_ids:
   - simdjson__simdjson-958
   - catchorg__Catch2-2288
 seeds: 3
-limits: {wall_minutes: 40, max_turns: 80}
+limits: {wall_minutes: 40, max_turns: 80, internet: true}
 execution: {parallel: 2, cpus: 4, memory_gb: 6, grade_minutes: 20}
 
 models:

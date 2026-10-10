@@ -1,5 +1,6 @@
 """Integration tests against a real Docker API; skipped when no daemon is reachable."""
 
+import os
 import subprocess
 
 import docker
@@ -188,3 +189,47 @@ def test_local_check_never_applies_the_hidden_test_patch(box, toy):
     assert gold["applied"] and not gold["build_failed"] and not gold["timed_out"]
     assert box.exec("test -e tests/test_add.sh", workdir=task.workdir).exit_code != 0
     assert not local_check(box, task, "not a diff\n", timeout_s=30)["applied"]
+
+
+def _reaches(box, host, port, read=False):
+    """Connect (and read 2 bytes) with bash's /dev/tcp: the toy image has no curl."""
+    then = " && head -c 2 <&3" if read else ""
+    return box.exec(f"timeout 5 bash -c 'exec 3<>/dev/tcp/{host}/{port}{then}'")
+
+
+def test_offline_containers_reach_only_the_ports_the_gate_opens(toy):
+    import socketserver
+    import threading
+
+    from llm_second_opinion.metering import default_proxy_host
+
+    class Hello(socketserver.BaseRequestHandler):
+        def handle(self):
+            self.request.sendall(b"ok")
+
+    server = socketserver.ThreadingTCPServer((default_proxy_host(), 0), Hello)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    runtime = Runtime()
+    online = runtime.start(TOY_IMAGE, cpus=1, memory_gb=0.25, name="test-online")
+    try:
+        if _reaches(online, "1.1.1.1", 443).exit_code != 0:
+            pytest.skip("the Docker host has no internet, so offline proves nothing")
+    finally:
+        online.remove()
+    box = runtime.start(TOY_IMAGE, cpus=1, memory_gb=0.25, name="test-offline", offline=True)
+    try:
+        assert _reaches(box, "1.1.1.1", 443).exit_code != 0
+        assert box.exec("getent hosts github.com").exit_code != 0
+        assert _reaches(box, "host.docker.internal", port).exit_code != 0  # not opened yet
+        box.allow_host_port(port)
+        got = _reaches(box, "host.docker.internal", port, read=True)
+        assert (got.exit_code, got.output) == (0, "ok")
+    finally:
+        box.remove()
+        runtime.close()
+        server.shutdown()
+    mine = {"label": f"{OWNER}={os.getpid()}"}
+    client = docker.from_env()
+    assert not client.networks.list(filters=mine)
+    assert not client.containers.list(all=True, filters=mine)

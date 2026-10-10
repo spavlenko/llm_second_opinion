@@ -1,0 +1,3 @@
+# How SWE-bench-Live instances of koxudaxi/datamodel-code-generator become task images.
+url: https://github.com/koxudaxi/datamodel-code-generator.git
+parser: pytest

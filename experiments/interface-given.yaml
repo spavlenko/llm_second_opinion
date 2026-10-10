@@ -9,7 +9,7 @@ name: interface-given
 tasks: ../tasks/manifests/mswe-full-cpp-v1-iface1.yaml
 split: dev
 seeds: 2
-limits: {wall_minutes: 40, max_turns: 80}
+limits: {wall_minutes: 40, max_turns: 80, internet: true}
 execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
 
 models:

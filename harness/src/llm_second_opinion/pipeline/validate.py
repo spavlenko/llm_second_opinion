@@ -9,12 +9,14 @@ marks the whole suite as failing.
 from __future__ import annotations
 
 import random
+import re
+import shlex
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from llm_second_opinion.grading import run_tests
+from llm_second_opinion.grading import diff_files, run_tests
 from llm_second_opinion.pipeline.candidates import Candidate, CandidateSet
 from llm_second_opinion.pipeline.images import RUN_TESTS
 from llm_second_opinion.runtime import Runtime
@@ -188,6 +190,21 @@ def smoke(manifest: Manifest, builds: dict[str, dict], validations: dict[str, di
     )
 
 
+PYTEST_ENVIRONMENT = """The project's dependencies are installed. `/opt/lso/run-tests [PATH...]`
+runs pytest on the given test files or directories (the whole suite without arguments, which
+can take a long time)."""
+
+
+def eval_command(c: Candidate, parser: str) -> str:
+    """`run-tests`; for pytest tasks, on the test files the test patch adds or changes (the
+    whole suite of a large project takes too long, and SWE-bench runs the same files)."""
+    if parser != "pytest":
+        return RUN_TESTS
+    files = [f for f, kind in diff_files(c.test_patch).items() if kind != "deleted"
+             and re.fullmatch(r"(test_.*|.*_test)\.py", f.rsplit("/", 1)[-1])]  # fmt: skip
+    return " ".join([RUN_TESTS, *map(shlex.quote, sorted(files))])
+
+
 def _task(c: Candidate, build: dict, tests: TestLists | None) -> Task:
     return Task(
         id=c.id,
@@ -196,7 +213,8 @@ def _task(c: Candidate, build: dict, tests: TestLists | None) -> Task:
         problem_statement=c.problem_statement,
         test_patch=c.test_patch,
         gold_patch=c.gold_patch,
-        eval_command=RUN_TESTS,
+        eval_command=eval_command(c, build["parser"]),
+        environment=PYTEST_ENVIRONMENT if build["parser"] == "pytest" else "",
         tests=tests,
         repo=c.repo,
         base_commit=c.base_commit,

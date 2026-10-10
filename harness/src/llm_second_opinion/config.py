@@ -54,6 +54,12 @@ class Limits(Strict):
         description="Token budget per item: prompt plus completion tokens over all roles, as "
         "the metering proxy counts them. None means no budget.",
     )
+    internet: bool = Field(
+        False,
+        description="Task containers reach the internet. False: they reach only the host ports "
+        "the harness opens (the metering proxy, a replay server), so an agent cannot fetch the "
+        "upstream fix. Out of the config hash when true, as all runs before the field were.",
+    )
 
 
 class Price(Strict):
@@ -243,10 +249,13 @@ class Experiment(Strict):
         def model(key: str) -> dict:
             return self.models[key].model_dump(mode="json", exclude=_ROUTING, exclude_none=True)
 
+        limits = self.limits.model_dump(mode="json", exclude_none=True)
+        if limits["internet"]:
+            del limits["internet"]
         payload = {
             "arm": arm_payload,
             "agent": self.agent_spec(arm).model_dump(mode="json"),
-            "limits": self.limits.model_dump(mode="json", exclude_none=True),
+            "limits": limits,
             "executor": model(arm.executor),
             "advisor_model": model(ADVISOR_MODEL) if arm.advisor else None,
             "manifest": self.manifest_version,

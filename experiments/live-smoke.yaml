@@ -1,0 +1,73 @@
+# Second task set, smoke (spec Decision log 2026-10-10): 10 SWE-bench-Live Python tasks
+# (live-smoke-v1: the 5 newest conan and datamodel-code-generator tasks since 2025-06-01).
+# Step 1: A0 at 2 seeds (local only). A4 was stopped after 2 items to save Kimi quota; the
+# metric here is H - A0, paired by task (Decision log 2026-10-10, second row). H-case-back as on
+# the C++ holdout, with the Python wording of its prompts (prompts/case-python).
+#   bench run experiments/live-smoke.yaml --arm H-case-back
+name: live-smoke
+tasks: ../tasks/manifests/live-smoke-v1.yaml
+split: dev
+seeds: 2
+limits: {wall_minutes: 40, max_turns: 80}
+execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
+
+models:
+  local:
+    base_url: "${LOCAL_MODEL_URL}"
+    model: qwen3.8-27b
+    reasoning_effort: medium
+    temperature: 0.6   # Qwen's thinking-mode setting; the server is not deterministic anyway
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+    headers: {"${LOCAL_SESSION_HEADER}": "${LOCAL_SESSION}"}
+    header_env: {"${LOCAL_AUTH_HEADER}": LOCAL_AUTH_KEY}
+  advisor:
+    base_url: "${ADVISOR_URL:-http://advisor.unset.invalid/v1}"
+    model: k3   # Kimi Code plan (api.kimi.ai/coding/v1); flagship K3
+    reasoning_effort: high
+    api_key_env: ADVISOR_API_KEY
+
+agents:
+  pi:
+    adapter: pi
+    version: "0.99.1"
+    options:
+      context_window: 140000
+      max_output_tokens: 60000
+      thinking_level_map:
+        {"off": none, minimal: low, low: low, medium: medium, high: xhigh, xhigh: xhigh, max: xhigh}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+  pi-advisor:  # Kimi rejects the `developer` role pi uses for reasoning models
+    adapter: pi
+    version: "0.99.1"
+    options: {compat: {supportsDeveloperRole: false}}
+
+prompts:
+  case-python:
+    base: default
+    executor_guidance: ../prompts/case-python/executor_guidance_uptake.md
+    consult_tool: ../prompts/case-python/consult_tool.md
+    brief: ../prompts/case-python/brief.md
+    advisor_system: ../prompts/case-python/advisor_system_review.md
+    advice_injection: ../prompts/case-python/advice_injection_uptake.md
+
+arms:
+  - {name: A0, agent: pi, executor: local}
+  - {name: A4, agent: pi-advisor, executor: advisor}   # stopped after 2 items; not used
+  - name: H-case-back
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: case-python
+      interventions: [consult]
+      report_gate: true
+      experiment_report: true
+      closing_report: true
+      come_back_turns: 25
+      memory: true
+      max_consults: 4
+      reserve_for_end: 0
+      field_target_words: 150
+      answer_target_words: 300
+      rules: {max_advice_code_lines: 15}

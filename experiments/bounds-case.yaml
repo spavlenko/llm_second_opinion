@@ -20,7 +20,7 @@ task_ids:
   - nlohmann__json-3564
   - simdjson__simdjson-2178
 seeds: 2
-limits: {wall_minutes: 40, max_turns: 80}
+limits: {wall_minutes: 40, max_turns: 80, internet: true}
 execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
 
 models:

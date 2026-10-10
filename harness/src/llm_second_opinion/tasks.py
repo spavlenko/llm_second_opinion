@@ -42,6 +42,11 @@ class Task(Strict):
         description="Interface the hidden tests use, given to the executor after the issue "
         "(interface-given runs, `bench tasks give-interface`); the advisor never sees it.",
     )
+    environment: str = Field(
+        "",
+        description="Replaces the executor prompt's sentence on the C++ build and `run-tests` "
+        "(Python tasks); empty keeps it.",
+    )
     test_patch: str = Field("", description="Applied only at grading; the agent never sees it.")
     gold_patch: str = Field("", description="Reference fix, used by the `gold` agent.")
     eval_command: str = Field(
