@@ -1,0 +1,120 @@
+# Interface tasks of mswe-full-cpp-v1-offline2.yaml (test): names the hidden tests need from the
+# fix; written by `bench tasks interface`. Empty: a logic task.
+catchorg__Catch2-1422: []
+catchorg__Catch2-1448:
+- helper_1436
+catchorg__Catch2-1608: []
+catchorg__Catch2-1609:
+- CATCH_INTERNAL_SUPPRESS_ZERO_VARIADIC_WARNINGS
+- CATCH_INTERNAL_UNSUPPRESS_ZERO_VARIADIC_WARNINGS
+- INTERNAL_CATCH_DECLARE_SIG_TEST
+- INTERNAL_CATCH_DECLARE_SIG_TEST_METHOD
+- INTERNAL_CATCH_DEFINE_SIG_TEST
+- INTERNAL_CATCH_DEFINE_SIG_TEST_METHOD
+- INTERNAL_CATCH_MAKE_NAMESPACE
+- INTERNAL_CATCH_NTTP_GEN
+- INTERNAL_CATCH_NTTP_REG_GEN
+- INTERNAL_CATCH_NTTP_REG_METHOD_GEN
+- INTERNAL_CATCH_TEMPLATE_PRODUCT_TEST_CASE_METHOD_SIG
+- INTERNAL_CATCH_TEMPLATE_PRODUCT_TEST_CASE_SIG
+- INTERNAL_CATCH_TEMPLATE_TEST_CASE_METHOD_SIG
+- INTERNAL_CATCH_TEMPLATE_TEST_CASE_METHOD_SIG_NO_REGISTRATION
+- INTERNAL_CATCH_TEMPLATE_TEST_CASE_SIG
+- INTERNAL_CATCH_TEMPLATE_TEST_CASE_SIG_NO_REGISTRATION
+- INTERNAL_CATCH_TYPE_GEN
+- Nttp_Fixture
+- TEMPLATE_PRODUCT_TEST_CASE_METHOD_SIG
+- TEMPLATE_PRODUCT_TEST_CASE_SIG
+- TEMPLATE_TEST_CASE_METHOD_SIG
+- TEMPLATE_TEST_CASE_SIG
+- Template_Foo_2
+- reg_test
+catchorg__Catch2-2128: []
+catchorg__Catch2-2723: []
+fmtlib__fmt-1171: []
+fmtlib__fmt-1390: []
+fmtlib__fmt-1663:
+- a1_val
+fmtlib__fmt-1837: []
+fmtlib__fmt-2610: []
+fmtlib__fmt-3158: []
+fmtlib__fmt-3272: []
+fmtlib__fmt-3555: []
+fmtlib__fmt-3732: []
+fmtlib__fmt-3750: []
+fmtlib__fmt-3824: []
+fmtlib__fmt-3913: []
+fmtlib__fmt-4055: []
+fmtlib__fmt-4057: []
+fmtlib__fmt-4286: []
+fmtlib__fmt-4310: []
+fmtlib__fmt-493: []
+fmtlib__fmt-967: []
+fmtlib__fmt-974:
+- bright_green
+- bright_magenta
+- terminal_color
+nlohmann__json-1301: []
+nlohmann__json-1303: []
+nlohmann__json-1314:
+- error_handler_t
+nlohmann__json-1323:
+- NLOHMANN_JSON_SERIALIZE_ENUM
+nlohmann__json-1343: []
+nlohmann__json-1446: []
+nlohmann__json-1769: []
+nlohmann__json-1821: []
+nlohmann__json-2099:
+- json::binary_t
+- json::internal_binary_t
+nlohmann__json-2212:
+- ignore_comments
+nlohmann__json-2258:
+- ordered_json
+nlohmann__json-2273:
+- cbor_tag_handler_t
+nlohmann__json-2319: []
+nlohmann__json-2866: []
+nlohmann__json-2963: []
+nlohmann__json-3008: []
+nlohmann__json-3037: []
+nlohmann__json-3109: []
+nlohmann__json-3332: []
+nlohmann__json-3415:
+- json_pointer::string_t
+- string::const_iterator
+nlohmann__json-3523:
+- OfType
+- value_in_range_of
+nlohmann__json-3663:
+- is_c_string
+- is_c_string_uncvref
+- Json::number_integer_t
+- Json::string_t
+nlohmann__json-4536: []
+nlohmann__json-545: []
+nlohmann__json-609: []
+nlohmann__json-944:
+- NLOHMANN_JSON_INCLUDE_BUILD_DIR
+- nlohmann/json.hpp
+nlohmann__json-969: []
+nlohmann__json-986: []
+simdjson__simdjson-1615: []
+simdjson__simdjson-1624: []
+simdjson__simdjson-1667:
+- get_double_in_string
+- get_int64_in_string
+- get_uint64_in_string
+- markets
+- price
+simdjson__simdjson-1695:
+- OUT_OF_BOUNDS
+- broken_json
+simdjson__simdjson-1712: []
+simdjson__simdjson-1899: []
+simdjson__simdjson-2016: []
+simdjson__simdjson-2026: []
+simdjson__simdjson-485:
+- simdjson::document
+- simdjson/document.h
+simdjson__simdjson-954: []

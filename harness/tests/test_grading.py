@@ -91,6 +91,16 @@ def test_diff_files_and_test_file_edits():
     ]
 
 
+def test_a_renamed_test_file_is_reset_as_old_path_back_and_new_path_removed():
+    renamed = (
+        "diff --git a/test/a.cpp b/test/a1.cpp\nsimilarity index 81%\n"
+        "rename from test/a.cpp\nrename to test/a1.cpp\n--- a/test/a.cpp\n+++ b/test/a1.cpp\n"
+        "@@ -1 +1 @@\n-x\n+y\n"
+    )
+    assert diff_files(renamed) == {"test/a.cpp": "modified", "test/a1.cpp": "added"}
+    assert reset_commands(renamed) == ["git checkout HEAD -- test/a.cpp", "rm -f -- test/a1.cpp"]
+
+
 def test_test_patch_files_are_reset_to_base_before_the_test_patch():
     assert reset_commands(TEST_PATCH) == [
         "rm -f -- test/new.cpp",

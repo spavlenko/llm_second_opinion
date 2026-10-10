@@ -141,6 +141,9 @@ Step 2 carries the most risk: arm64 build problems only show up during validatio
   - [x] C++ holdout offline: H-case-back and A0, 20 tasks x 4 seeds (`holdout-offline`): 23/80 vs 15/80, p 0.039
   - [ ] Turn budget: rerun the `holdout-offline` items that stopped at 80 turns with 120
         turns and 60 minutes, A0 and H on the same tasks and seeds
+  - [x] Gold check on `test`, offline (manifest `mswe-full-cpp-v1-offline2`): 63/63 (grader v3)
+  - [ ] Final run on `test`, offline, pre-registered (`final-offline`): A0 and H-case-back, 63 tasks
+        x 2 seeds; seed 0 now, seed 1 after the quota reset on 10-16; analysis after both
   - [ ] Later ablation: internet with a block list of the fix sources (after the offline result)
   - [x] C++ results re-read without the attempts that used the network
   - [ ] Plugin: read pytest failures (summary line, `FAILED` ids) for the brief and triggers

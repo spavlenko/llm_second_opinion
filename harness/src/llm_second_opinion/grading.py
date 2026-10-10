@@ -14,8 +14,9 @@ from llm_second_opinion.testlogs import PARSERS, Outcome
 
 # Bumped when grading changes what it decides; recorded in grade.json, so `bench regrade` can
 # tell which grades are older. 1: before grade.json existed. 2: test-patch files are reset to
-# the base commit before the test patch is applied, as SWE-bench does.
-GRADER_VERSION = 2
+# the base commit before the test patch is applied, as SWE-bench does. 3: a file the test patch
+# renames is reset as its old path checked out and its new path removed (was a failed checkout).
+GRADER_VERSION = 3
 # Printed by tasks/repos/common/run-tests when the build fails (it goes on to run ctest).
 BUILD_FAILED = "run-tests: build failed"
 BUILD_LOG = "/tmp/build.log"  # run-tests' full build output; it prints only the tail
@@ -63,7 +64,8 @@ _DIFF = re.compile(r"^diff --git a/(\S+) b/(\S+)$", re.MULTILINE)
 
 
 def diff_files(diff: str) -> dict[str, str]:
-    """Files a git diff touches (new paths) -> `added`, `deleted`, or `modified`."""
+    """Files a git diff touches (new paths) -> `added`, `deleted`, or `modified`. A rename
+    counts as its new path added and its old path modified."""
     files = {}
     blocks = _DIFF.split(diff)
     # split: [preamble, a1, b1, body1, a2, b2, body2, ...]
@@ -71,6 +73,9 @@ def diff_files(diff: str) -> dict[str, str]:
         body = blocks[i + 2]
         head = body.split("\n@@", 1)[0]
         if "\nnew file mode" in head or "\n--- /dev/null" in head:
+            files[blocks[i + 1]] = "added"
+        elif "\nrename from " in head:
+            files[blocks[i]] = "modified"
             files[blocks[i + 1]] = "added"
         elif "\ndeleted file mode" in head or "\n+++ /dev/null" in head:
             files[blocks[i]] = "deleted"

@@ -1,0 +1,16 @@
+# Gold patches offline on the 63 `test` tasks, before the final run: finds tasks whose build or
+# tests need the internet. No model, no policy: it needs --final only to pass the test-split
+# guard (lab notes 2026-10-10).
+#   bench run experiments/gold-offline-test.yaml --final --parallel 2
+name: gold-offline-test
+tasks: ../tasks/manifests/mswe-full-cpp-v1-offline2.yaml
+split: test
+seeds: 1
+limits: {wall_minutes: 10, max_turns: 10}
+execution: {parallel: 2, cpus: 4, memory_gb: 4, grade_minutes: 20}
+
+models:
+  none: {base_url: "http://unused.invalid/v1", model: none}
+
+arms:
+  - {name: gold, agent: gold, executor: none}
