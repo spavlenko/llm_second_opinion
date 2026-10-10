@@ -137,7 +137,10 @@ Step 2 carries the most risk: arm64 build problems only show up during validatio
   - [x] H-case-back at 2 seeds, with internet: 4/20 vs A0 7/20 (0.26M Kimi tokens)
   - [x] Offline task containers (`limits.internet`, default false; gate container)
   - [x] Offline A0 rerun (no Kimi): 4/20 (online 7/20)
+  - [x] Offline test data for nlohmann/json (`:2` images, manifest `mswe-full-cpp-v1-offline1`, gold 20/20)
   - [ ] C++ holdout offline: H-case-back and A0, 20 tasks x 2 seeds (`holdout-offline`)
+  - [ ] Turn budget: rerun the `holdout-offline` items that stopped at 80 turns with 120
+        turns and 60 minutes, A0 and H on the same tasks and seeds
   - [ ] Later ablation: internet with a block list of the fix sources (after the offline result)
   - [x] C++ results re-read without the attempts that used the network
   - [ ] Plugin: read pytest failures (summary line, `FAILED` ids) for the brief and triggers

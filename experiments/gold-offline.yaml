@@ -1,0 +1,36 @@
+# Gold patches offline on the holdout tasks: finds the tasks whose build or tests need the
+# internet (nlohmann/json downloads its test data in a ctest fixture). No model.
+#   bench run experiments/gold-offline.yaml --no-mlflow
+name: gold-offline
+tasks: ../tasks/manifests/mswe-full-cpp-v1-offline1.yaml
+split: dev
+task_ids:
+  - catchorg__Catch2-2187
+  - catchorg__Catch2-2394
+  - catchorg__Catch2-2849
+  - fmtlib__fmt-1361
+  - fmtlib__fmt-1407
+  - fmtlib__fmt-2158
+  - fmtlib__fmt-2292
+  - nlohmann__json-1221
+  - nlohmann__json-2297
+  - nlohmann__json-2352
+  - nlohmann__json-2989
+  - nlohmann__json-3463
+  - nlohmann__json-3543
+  - nlohmann__json-3590
+  - nlohmann__json-3601
+  - nlohmann__json-3605
+  - nlohmann__json-4525
+  - simdjson__simdjson-2178
+  - simdjson__simdjson-545
+  - simdjson__simdjson-949
+seeds: 1
+limits: {wall_minutes: 10, max_turns: 10}
+execution: {parallel: 4, cpus: 4, memory_gb: 4, grade_minutes: 20}
+
+models:
+  none: {base_url: "http://unused.invalid/v1", model: none}
+
+arms:
+  - {name: gold, agent: gold, executor: none}

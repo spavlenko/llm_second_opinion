@@ -3,7 +3,7 @@
 # results are inflated by fetches of the upstream fix; this run replaces them as the main result.
 #   bench run experiments/holdout-offline.yaml --parallel 3
 name: holdout-offline
-tasks: ../tasks/manifests/mswe-full-cpp-v1.yaml
+tasks: ../tasks/manifests/mswe-full-cpp-v1-offline1.yaml
 split: dev
 task_ids:
   - catchorg__Catch2-2187
