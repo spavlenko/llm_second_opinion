@@ -119,6 +119,11 @@ class Experiment(Strict):
         None, description="Run only these tasks (after `split`); None runs all of them."
     )
     seeds: int = Field(ge=1, description="Number of seeds; runs use seeds 0..n-1.")
+    task_seeds: dict[str, list[int]] | None = Field(
+        None,
+        description="Run only these seeds of each task: {task id: [seeds]}, for a rerun of chosen "
+        "items. Tasks not listed do not run. None runs every seed of every selected task.",
+    )
     limits: Limits
     execution: Execution = Field(default_factory=Execution)
     models: dict[str, ModelEndpoint]
@@ -164,6 +169,9 @@ class Experiment(Strict):
         unknown = sorted(set(self.prices) - set(self.models))
         if unknown:
             raise ValueError(f"prices for models not in models: {', '.join(unknown)}")
+        for task, seeds in (self.task_seeds or {}).items():
+            if not seeds or any(not 0 <= s < self.seeds for s in seeds):
+                raise ValueError(f"task_seeds {task}: seeds must be in 0..{self.seeds - 1}")
         return self
 
     @classmethod
@@ -183,8 +191,9 @@ class Experiment(Strict):
         return cls.model_validate(raw)
 
     def select(self, manifest: Manifest) -> Manifest:
-        """The manifest restricted to `split` and `task_ids`. Selection is not part of the
-        config hash: it picks which items run, not how they behave."""
+        """The manifest restricted to `split`, `task_ids` and the tasks in `task_seeds`.
+        Selection is not part of the config hash: it picks which items run, not how they
+        behave."""
         tasks = [t for t in manifest.tasks if self.split in (None, t.split)]
         if self.task_ids is not None:
             unknown = sorted(set(self.task_ids) - {t.id for t in tasks})
@@ -192,6 +201,11 @@ class Experiment(Strict):
                 where = f"split {self.split!r} of " if self.split else ""
                 raise ConfigError(f"task_ids not in {where}{self.tasks}: {', '.join(unknown)}")
             tasks = [t for t in tasks if t.id in self.task_ids]
+        if self.task_seeds is not None:
+            unknown = sorted(set(self.task_seeds) - {t.id for t in tasks})
+            if unknown:
+                raise ConfigError(f"task_seeds not among the selected tasks: {', '.join(unknown)}")
+            tasks = [t for t in tasks if t.id in self.task_seeds]
         if not tasks:
             raise ConfigError(f"no tasks selected from {self.tasks}")
         return manifest.model_copy(update={"tasks": tasks})

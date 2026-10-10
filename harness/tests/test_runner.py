@@ -169,6 +169,12 @@ def test_items_are_seed_major(repo, tmp_path, agent):
     ]  # fmt: skip
 
 
+def test_task_seeds_pick_items(repo, tmp_path, agent):
+    exp = experiment(repo, seeds=3, task_seeds={"toy-max": [2], "toy-add": [0, 2]})
+    keys = [str(i.key) for i in make_runner(repo, tmp_path, exp=exp).items()]
+    assert keys == ["F/toy-add/seed-0", "F/toy-add/seed-2", "F/toy-max/seed-2"]
+
+
 def test_resume_skips_done_items(repo, tmp_path, agent):
     make_runner(repo, tmp_path).run()
     runner = make_runner(repo, tmp_path)

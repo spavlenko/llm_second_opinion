@@ -138,7 +138,7 @@ Step 2 carries the most risk: arm64 build problems only show up during validatio
   - [x] Offline task containers (`limits.internet`, default false; gate container)
   - [x] Offline A0 rerun (no Kimi): 4/20 (online 7/20)
   - [x] Offline test data for nlohmann/json (`:2` images, manifest `mswe-full-cpp-v1-offline1`, gold 20/20)
-  - [ ] C++ holdout offline: H-case-back and A0, 20 tasks x 2 seeds (`holdout-offline`)
+  - [x] C++ holdout offline: H-case-back and A0, 20 tasks x 4 seeds (`holdout-offline`): 23/80 vs 15/80, p 0.039
   - [ ] Turn budget: rerun the `holdout-offline` items that stopped at 80 turns with 120
         turns and 60 minutes, A0 and H on the same tasks and seeds
   - [ ] Later ablation: internet with a block list of the fix sources (after the offline result)

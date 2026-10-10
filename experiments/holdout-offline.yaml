@@ -26,7 +26,7 @@ task_ids:
   - simdjson__simdjson-2178
   - simdjson__simdjson-545
   - simdjson__simdjson-949
-seeds: 2
+seeds: 4   # seeds 2-3 added after the first 40 pairs, for power
 limits: {wall_minutes: 40, max_turns: 80}
 execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
 
@@ -45,6 +45,12 @@ models:
     model: k3   # Kimi Code plan (api.kimi.ai/coding/v1); flagship K3
     reasoning_effort: high
     api_key_env: ADVISOR_API_KEY
+
+# Kimi K3 API list price (USD per 1M tokens; cached price unknown, so cached input is billed
+# as input: an upper bound). The local executor costs nothing per token.
+prices:
+  advisor: {input_per_mtok: 5, output_per_mtok: 15}
+  local: {input_per_mtok: 0, output_per_mtok: 0}
 
 agents:
   pi:

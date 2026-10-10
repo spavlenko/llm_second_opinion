@@ -286,6 +286,31 @@ def test_split_and_task_ids_select_tasks_without_changing_the_hash(repo, tmp_pat
         exp.model_copy(update={"task_ids": [test_task]}).select(manifest)
 
 
+def test_task_seeds_select_items_without_changing_the_hash(repo, tmp_path):
+    from llm_second_opinion.tasks import Manifest
+
+    manifest_path = repo / "tasks/manifests/mswe-mini-cpp-v2.yaml"
+    manifest = Manifest.from_yaml(manifest_path)
+    dev = [t.id for t in manifest.tasks if t.split == "dev"]
+    text = BASE.replace("tasks: manifest.yaml", f"tasks: {manifest_path}")
+    exp = Experiment.from_yaml(
+        write(tmp_path, text + "split: dev\narms: [{name: A, executor: local}]\n"), env={}
+    )
+    picked = exp.model_copy(update={"seeds": 3, "task_seeds": {dev[1]: [2], dev[0]: [0, 2]}})
+    assert [t.id for t in picked.select(manifest).tasks] == dev[:2]
+    assert picked.config_hash(exp.arms[0]) == exp.config_hash(exp.arms[0])
+    with pytest.raises(ConfigError, match="not-a-task"):
+        exp.model_copy(update={"task_seeds": {"not-a-task": [0]}}).select(manifest)
+    with pytest.raises(ValidationError, match="seeds must be in"):
+        Experiment.from_yaml(
+            write(
+                tmp_path,
+                text + f"task_seeds: {{{dev[0]}: [5]}}\narms: [{{name: A, executor: local}}]\n",
+            ),
+            env={},
+        )
+
+
 def test_mapping_keys_are_interpolated():
     raw = {"headers": {"${NAME}": "${VALUE}"}}
     assert interpolate_env(raw, {"NAME": "X-A", "VALUE": "v"}) == {"headers": {"X-A": "v"}}

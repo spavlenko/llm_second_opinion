@@ -975,8 +975,9 @@ of arms. Each arm is validated against the Pydantic schema before anything runs.
   (`base_url: "${LOCAL_MODEL_URL}"`), or YAML fails to parse.
 - **Seeds**: a count (`3` → seeds 0, 1, 2).
 - **Task selection** (optional): `split: dev|test` runs only that split of the manifest, and
-  `task_ids: [...]` only those tasks (after `split`). Selection is not in the config hash; it
-  picks which items run, not how they behave. Prompt work uses `split: dev`.
+  `task_ids: [...]` only those tasks (after `split`), and `task_seeds: {<task id>: [seeds]}`
+  only those seeds of those tasks (a rerun of chosen items). Selection is not in the config
+  hash; it picks which items run, not how they behave. Prompt work uses `split: dev`.
 - **Endpoints and secrets**: `bench` loads `NAME=value` lines from the repository's `.env`
   (gitignored; `--env-file` or `BENCH_ENV_FILE` to change; exported variables win), and
   `.env.example` lists the names. A model's `api_key_env` and `header_env` (header name to
@@ -1396,3 +1397,5 @@ llm_second_opinion/
 | 2026-10-10 | Main results are offline runs; the online C++ results become a finding (fetches inflate them), not the main result. The holdout comparison reruns offline as `holdout-offline` (A0 and H-case-back, 20 tasks x 2 seeds). Internet with a block list of the fix sources (GitHub hosts, the task project's own releases) is a later ablation, not the main setup: a block list cannot remove all leaks (forks, mirrors, quoted answers). |
 | 2026-10-10 | Turn limit: `max_turns: 80` (with `wall_minutes: 40`) is a fixed executor budget, the same for every arm; consults spend it (report, reading, the experiments the advice asks for). It was set in the first harness without a recorded reason. Online C++: A0 stops at it in 16 of 225 items (7%), H-case-back in 7 of 40 (18%). Check after `holdout-offline`: rerun the items that stopped at 80 turns with `max_turns: 120`, `wall_minutes: 60`, both arms on the same tasks and seeds, to separate the budget from the advice. |
 | 2026-10-10 | Manifest `mswe-full-cpp-v1-offline1`: v1 with 9 nlohmann/json images rebuilt as `:2`, which hold the test data that the ctest fixture `download_test_data` clones (git protocol v0 for the gcc:12 images). Offline runs use it; v1 stays frozen for the online results. The image Dockerfile does the same step for future builds. Gold offline: 20/20 on the holdout tasks. |
+| 2026-10-10 | Cost in USD uses the Kimi K3 API list price: $5 per 1M input tokens, $15 per 1M output tokens; cached input is billed as input until its price is known (an upper bound). The local executor is priced at 0. The Kimi Code plan ($100 per month, weekly and monthly token quotas) pays for the runs, but a plan price per token is not a fair cost measure, so the paper uses the API price. |
+| 2026-10-10 | `holdout-offline` grows to 4 seeds (80 pairs): 40 pairs gave +9 pt for H-case-back, McNemar p 0.45, too few to tell. The seeds are not in the config hash, so the first 80 items stay. The turn-budget check then reruns the items that stopped at 80 turns in either arm, both arms on each such (task, seed), at 120 turns and 60 min; `task_seeds` (selection, not hashed) picks them. |

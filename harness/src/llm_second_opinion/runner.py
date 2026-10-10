@@ -178,6 +178,7 @@ class Runner:
             )
             for seed in range(self.exp.seeds)
             for t in tasks
+            if self.exp.task_seeds is None or seed in self.exp.task_seeds[t.id]
             for a in arms
         ]
 
