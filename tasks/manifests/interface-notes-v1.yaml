@@ -1,0 +1,80 @@
+# Interface notes for the 8 holdout interface tasks (mswe-full-cpp-v1-interface.yaml), FEA-Bench
+# style: the declarations of the new components the hidden tests use, written by hand from the
+# gold patch (2026-10-10). Signatures and one-line purpose only: no bodies, no test contents.
+# Given to the executor after the issue, outside `<issue>`: the advisor never receives them.
+#   bench tasks give-interface ../tasks/manifests/mswe-full-cpp-v1.yaml \
+#     --notes ../tasks/manifests/interface-notes-v1.yaml --version mswe-full-cpp-v1-iface1 \
+#     --out ../tasks/manifests/mswe-full-cpp-v1-iface1.yaml
+catchorg__Catch2-2394: |
+  The hidden tests add these two files (your versions of them are replaced by theirs):
+    src/catch2/internal/catch_test_case_info_hasher.hpp
+    src/catch2/internal/catch_test_case_info_hasher.cpp
+  They declare and define, in namespace Catch:
+    class TestCaseInfoHasher {
+    public:
+        using hash_t = std::uint64_t;
+        TestCaseInfoHasher( hash_t seed );
+        uint32_t operator()( TestCaseInfo const& t ) const;
+    };
+  The library must compile them and use this class.
+catchorg__Catch2-2849: |
+  In namespace Catch::TextFlow, in src/catch2/internal/catch_textflow.hpp:
+    // A string with ANSI escape sequences that skips the escapes when iterating.
+    // Only graphical escape sequences (ESC [ ... m) are considered.
+    class AnsiSkippingString {
+    public:
+        class const_iterator;   // bidirectional, value_type char
+        using iterator = const_iterator;
+        explicit AnsiSkippingString( std::string const& text );
+        explicit AnsiSkippingString( std::string&& text );
+        const_iterator begin() const;
+        const_iterator end() const;
+        size_t size() const;    // the number of characters without the escape sequences
+        std::string substring( const_iterator begin, const_iterator end ) const;
+    };
+fmtlib__fmt-1361: |
+  In include/fmt/format-inl.h, a new member of class fmt::internal::fp:
+    // Like compute_boundaries, for a value that was a float (single precision).
+    void compute_float_boundaries(fp& lower, fp& upper) const;
+fmtlib__fmt-1407: |
+  In include/fmt/core.h, in namespace fmt (public, not fmt::internal):
+    // ::value is true if Context has an enabled formatter specialization for T.
+    template <typename T, typename Context> using has_formatter = /* ... */;
+nlohmann__json-2352: |
+  Macro JSON_TESTS_PRIVATE: the unit tests that need private members define it before they
+  include the library, instead of `#define private public`. When it is defined, the library
+  makes those members accessible to the tests.
+nlohmann__json-3590: |
+  Macros, available after including <nlohmann/json.hpp>:
+    NLOHMANN_JSON_NAMESPACE        // the full name of the namespace that holds the library's
+                                   // types: ::NLOHMANN_JSON_NAMESPACE::json is nlohmann::json,
+                                   // ::NLOHMANN_JSON_NAMESPACE::ordered_json is nlohmann::ordered_json
+    NLOHMANN_JSON_NAMESPACE_BEGIN  // open that namespace
+    NLOHMANN_JSON_NAMESPACE_END    // close it
+nlohmann__json-3605: |
+  In namespace nlohmann:
+    inline namespace literals {
+    inline namespace json_literals {
+        nlohmann::json operator "" _json(const char* s, std::size_t n);
+        nlohmann::json::json_pointer operator "" _json_pointer(const char* s, std::size_t n);
+    }
+    }
+  so `using namespace nlohmann::literals;`, `using namespace nlohmann::json_literals;` and
+  `using namespace nlohmann::literals::json_literals;` all make the literals available.
+  Macro JSON_USE_GLOBAL_UDLS: defined to 0, the literals are not available in the global
+  namespace; defined to 1, they are.
+simdjson__simdjson-949: |
+  Named forms of get<T>() and is<T>(), in include/simdjson/dom/element.h.
+  Members of dom::element:
+    simdjson_result<array> get_array() const noexcept;
+    simdjson_result<object> get_object() const noexcept;
+    simdjson_result<const char *> get_c_str() const noexcept;
+    simdjson_result<std::string_view> get_string() const noexcept;
+    simdjson_result<int64_t> get_int64_t() const noexcept;
+    simdjson_result<uint64_t> get_uint64_t() const noexcept;
+    simdjson_result<double> get_double() const noexcept;
+    simdjson_result<bool> get_bool() const noexcept;
+    bool is_array() const noexcept;      // also is_object, is_string, is_int64_t, is_uint64_t,
+                                         // is_double, is_number, is_bool, is_null
+  Members of simdjson_result<dom::element>: the same get_ members with the same result types
+  (dom::array, dom::object), and the same is_ members returning simdjson_result<bool>.

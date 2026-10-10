@@ -113,3 +113,19 @@ def new_names(task: Task, run: Callable[[str], str]) -> list[str]:
         n for i in range(0, len(checks), 40) for n in run("; ".join(checks[i : i + 40])).split()
     ]
     return found + wired(task)
+
+
+def recalled(patch: str, names: list[str]) -> list[str]:
+    """The interface names a run's patch brings in: a name in its added lines (a `scope::name`
+    by its last part), or a header or file it creates or edits. For a moved scope this is weak
+    both ways: the fix that only moves a declaration (fmt-1407) adds no such line, and a patch
+    that merely uses the old name counts."""
+    added = "\n".join(_added(patch, "+"))
+    files = set(re.findall(r"^\+\+\+ b/(\S+)", patch, re.MULTILINE))
+    out = []
+    for n in names:
+        bare = n.rsplit("::", 1)[-1]
+        in_files = any(f == n or f.endswith("/" + n) for f in files)
+        if in_files or re.search(rf"(?<![A-Za-z0-9_]){re.escape(bare)}(?![A-Za-z0-9_])", added):
+            out.append(n)
+    return out

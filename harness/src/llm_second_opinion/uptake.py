@@ -125,7 +125,7 @@ def judge_experiment(
     """Judge every consult of the done items at their arm's current config hash (as `bench
     report` counts them) and merge them into runs/<experiment>/uptake.jsonl."""
     from llm_second_opinion.ledger import Ledger
-    from llm_second_opinion.report import current_rows, recorded_hashes
+    from llm_second_opinion.report import current_rows, recorded_hashes, stale_warnings
     from llm_second_opinion.runner import task_image
     from llm_second_opinion.tasks import Manifest
 
@@ -138,9 +138,12 @@ def judge_experiment(
         raise ConfigError(f"no arm named {arm!r}")
     hashes = recorded_hashes(exp, ledger.fingerprints(exp.name))
     images = {t.id: task_image(t) for t in tasks.values()}
+    ledger_rows = ledger.rows(exp.name)
+    for warning in stale_warnings(exp, ledger_rows, hashes):
+        echo(warning)
     rows = [
         r
-        for r in current_rows(exp, ledger.rows(exp.name), hashes, images)
+        for r in current_rows(exp, ledger_rows, hashes, images)
         if r["status"] == "done" and r["task"] in tasks
         and arm in (None, r["arm"]) and task in (None, r["task"])
     ]  # fmt: skip

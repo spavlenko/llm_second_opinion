@@ -132,6 +132,26 @@ def current_rows(
     ]
 
 
+def stale_warnings(
+    exp: Experiment, rows: list[dict[str, Any]], hashes: Hashes | None = None
+) -> list[str]:
+    """A warning for each arm whose done rows are all at other config hashes: an analysis
+    that counts current rows only would find none and say nothing (the code, a prompt or the
+    agent bundle changed since the batch ran)."""
+    hashes = _hashes(exp, hashes)
+    out = []
+    for arm in exp.arms:
+        done = [r for r in rows if r["arm"] == arm.name and r["status"] == "done"]
+        if done and not any(r["config_hash"] == hashes[arm.name] for r in done):
+            old = sorted({r["config_hash"][:8] for r in done})
+            out.append(
+                f"warning: {arm.name}: {len(done)} done row(s) at config hash {', '.join(old)}, "
+                f"none at the current {hashes[arm.name][:8]}; they are left out. Run this from "
+                "the commit that ran them (a worktree)."
+            )
+    return out
+
+
 def summarize(
     exp: Experiment,
     rows: list[dict[str, Any]],

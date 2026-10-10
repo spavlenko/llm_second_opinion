@@ -232,6 +232,19 @@ The pilot below waits for the go/no-go gate.
       - [x] Failed-call rewriting (Fail-Fast): not built; Qwen repeats a failed call 0.4%
       - [ ] Wrong "done" stops (91% of failures): acceptance checks that reach the hidden tests'
             context
+        - [x] H-case-bounds: acceptance table with issue / sibling / keep rows (5 tasks × 2 seeds):
+              4/10, = H-case-back rerun; H-case-bounds2 (keep rows reach the changed code) 3/10.
+              Stopped: no gain (lab-notes 2026-10-10)
+        - [x] H-best3 estimate (no new runs): local 54% vs L-best3 44% on 12 logic tasks, ≈20% gap closed
+        - [ ] H-best3 confirm: needs 3 fresh H runs per task (Kimi ×3); ask first
+        - [x] H-case-interview: Kimi's first answer is questions about the code, Qwen answers
+              from the code in words; sibling rows from the answers (interview-case.yaml):
+              2/10, mechanism ran, no gain. Stopped
+        - [x] Interface given (FEA-Bench style): the names and signatures the hidden tests need
+              added to the task text for every arm; A0 vs advised on the interface tasks. Tests
+              bugs vs features (results.md). Decided 2026-10-10 (spec); notes by hand, executor
+              only (`interface-given.yaml`): A0 11/16, H 12/16 (without: 18%, 19%).
+              Names were the loss; advice adds noise-level gain. 232k Kimi
       - [x] results.md: optimization loop section (iterations 1–6)
 - [x] Interim write-up: `docs/results.md`, `docs/linkedin-draft.md` (2026-10-08)
 - [ ] If go: brief writer with local retrieval, searched for resolve − λ × leaks; redaction
@@ -248,6 +261,8 @@ The pilot below waits for the go/no-go gate.
       `hold-case` 8/26 vs 13/26, gap already at consult 1 (uptake), not adopted
 - [ ] Same-code rerun of H-case-back on the logic holdout (it predates the empty-answer fix),
       before reading arm gaps of a few runs
+- [ ] Exposure audit (no Kimi): count code lines, signatures and paths in every brief Kimi got;
+      Qwen restates declarations in prose (interface-given), so count those too
 - [ ] Recall control
   - [x] Interface tasks (`bench tasks interface`): the hidden tests use a name only the fix
         brings in (absent from the base repo and the issue, `git grep` in the task image), a
@@ -255,7 +270,10 @@ The pilot below waits for the go/no-go gate.
         13/60 dev tasks (fmt-1407 by its moved scope;
         `tasks/manifests/mswe-full-cpp-v1-interface.yaml`)
   - [x] `bench report --exclude`: every gap with and without interface tasks
-  - [ ] Flag runs whose patch contains those names (recall, not design)
+  - [x] Flag runs whose patch contains those names (recall, not design): `bench recall`;
+        A0 interface wins 14/15 carry every name, H-case-back drops the names (2/16 runs vs 26%)
+  - [x] Offline analyses (`consult-value`, `recall`, `uptake`, `score`) silently find 0 rows when code
+        changes drift an arm's hash: they now warn (`report.stale_warnings`); run them from the old commit
   - [ ] Probe recall per task (Qwen asked for the upstream fix with no repo); prefer tasks
         after Qwen's training cutoff
 - Postponed: advice playbook (ACE), decoy briefs, provider splitting, advisor-side retrieval

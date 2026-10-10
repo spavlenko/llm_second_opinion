@@ -95,6 +95,26 @@ done, stop.
 </issue>
 """
 
+# Appended after the issue for interface-given tasks; outside `<issue>`, so the advisor
+# plugin, which reads only the issue, never sends it. Not in the fingerprint: the manifest
+# version that carries the notes is in the config hash.
+INTERFACE = """
+The hidden tests that check your fix use the interface below. Implement it with exactly
+these names and signatures:
+
+<interface>
+{interface}
+</interface>
+"""
+
+
+def task_prompt(task: Task) -> str:
+    prompt = PROMPT.format(workdir=task.workdir, problem_statement=task.problem_statement)
+    if task.interface:
+        prompt += INTERFACE.format(interface=task.interface.strip())
+    return prompt
+
+
 Thinking = Literal["off", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 
@@ -191,8 +211,7 @@ class PiAdapter:
         self, box: Container, task: Task, config: RunConfig, limits: Limits, env: dict[str, str]
     ) -> AgentResult:
         start = time.monotonic()
-        prompt = PROMPT.format(workdir=task.workdir, problem_statement=task.problem_statement)
-        box.write(f"{RUN_DIR}/prompt.md", prompt)
+        box.write(f"{RUN_DIR}/prompt.md", task_prompt(task))
         installed = box.exec(INSTALL_RUN_TESTS)
         if installed.exit_code != 0:
             raise RuntimeError(f"installing run-tests failed: {installed.output.strip()}")

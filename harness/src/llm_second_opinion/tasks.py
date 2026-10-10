@@ -37,6 +37,11 @@ class Task(Strict):
     image_id: str | None = Field(None, description="Local image ID the manifest was validated on.")
     workdir: str = Field("/testbed", description="Git repo inside the image.")
     problem_statement: str
+    interface: str = Field(
+        "",
+        description="Interface the hidden tests use, given to the executor after the issue "
+        "(interface-given runs, `bench tasks give-interface`); the advisor never sees it.",
+    )
     test_patch: str = Field("", description="Applied only at grading; the agent never sees it.")
     gold_patch: str = Field("", description="Reference fix, used by the `gold` agent.")
     eval_command: str = Field(

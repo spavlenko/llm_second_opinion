@@ -1,0 +1,82 @@
+# Interview: H-case-back where Kimi's first answer is 3-5 questions about the code, not a
+# diagnosis (Minions-style: the cloud model asks, the local model reads the code and answers
+# in words; no code is sent). The diagnosis and an acceptance table with issue and sibling
+# rows (and keep rows only where the answers show an input reaching the changed place) are
+# built from Qwen's answers. Why: H-case-bounds/bounds2 failed because Kimi named twins and
+# neighbours blind; sibling rows helped (json-1221 4/4). Same tuning set as bounds-case;
+# compare with H-case-bounds (4/10) and H-case-back's same-code rerun (4/10).
+# max_consults 5 (H-case-back: 4): the questions take one round, so the closing review stays.
+# Fairness: as bounds-case, the tuning tasks' hidden tests were read; prompts name no
+# repository or API.
+#   bench run experiments/interview-case.yaml --parallel 2
+name: interview-case
+tasks: ../tasks/manifests/mswe-full-cpp-v1.yaml
+split: dev
+task_ids:
+  - fmtlib__fmt-2292
+  - nlohmann__json-1221
+  - nlohmann__json-3463
+  - nlohmann__json-3564
+  - simdjson__simdjson-2178
+seeds: 2
+limits: {wall_minutes: 40, max_turns: 80}
+execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
+
+models:
+  local:
+    base_url: "${LOCAL_MODEL_URL}"
+    model: qwen3.8-27b
+    reasoning_effort: medium
+    temperature: 0.6   # Qwen's thinking-mode setting; the server is not deterministic anyway
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+    headers: {"${LOCAL_SESSION_HEADER}": "${LOCAL_SESSION}"}
+    header_env: {"${LOCAL_AUTH_HEADER}": LOCAL_AUTH_KEY}
+  advisor:
+    base_url: "${ADVISOR_URL:-http://advisor.unset.invalid/v1}"
+    model: k3   # Kimi Code plan (api.kimi.ai/coding/v1); flagship K3
+    reasoning_effort: high
+    api_key_env: ADVISOR_API_KEY
+
+agents:
+  pi:
+    adapter: pi
+    version: "0.99.1"
+    options:
+      context_window: 140000
+      max_output_tokens: 60000
+      thinking_level_map:
+        {"off": none, minimal: low, low: low, medium: medium, high: xhigh, xhigh: xhigh, max: xhigh}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+  pi-advisor:  # Kimi rejects the `developer` role pi uses for reasoning models
+    adapter: pi
+    version: "0.99.1"
+    options: {compat: {supportsDeveloperRole: false}}
+
+prompts:
+  case-interview:
+    base: default
+    executor_guidance: ../prompts/case/executor_guidance_interview.md
+    consult_tool: ../prompts/case/consult_tool.md
+    brief: ../prompts/case/brief.md
+    advisor_system: ../prompts/case/advisor_system_interview.md
+    advice_injection: ../prompts/case/advice_injection_interview.md
+
+arms:
+  - name: H-case-interview
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: case-interview
+      interventions: [consult]
+      report_gate: true
+      experiment_report: true
+      closing_report: true
+      come_back_turns: 25
+      memory: true
+      max_consults: 5
+      reserve_for_end: 0
+      field_target_words: 150
+      answer_target_words: 300
+      rules: {max_advice_code_lines: 15}

@@ -177,6 +177,32 @@ every fork before consult 4 in both branches, so no consult decided it: the exec
 logged path between consults 3 and 4 did. Across 24 replayed pairs, advice changed 2 outcomes,
 neither at the closing review (json-2019 s0 consult 1, simdjson-644 s0 consult 3). Each branch is one live continuation, so a single sample.
 
+## Bugs versus features (2026-10-10)
+
+A code-free advisor helps where the hard part can be said in prose. In bug fixes the cause is
+in the code, which only the executor reads, and the fix is a few lines: on the 12 held-out
+logic tasks `H-case-back` resolves 46% against A0 35% and `L-best3` 44%. Feature-like tasks
+are where design matters, but on this benchmark their hidden tests call a name the maintainers
+chose: on the 8 interface tasks advice lowers the rate (19% against `L-best3` 25%; 13 of 16
+runs fail to build), because Kimi designs a sound API under another name. The benchmark scores
+recall of the maintainers' names, not design. FEA-Bench (arXiv 2503.06680) gives the new
+components' signatures to remove this.
+
+Interface given (`interface-given.yaml`, 2 seeds): the same 8 tasks with the declarations the
+hidden tests use given to Qwen after the issue (hand-written from the gold patch, signatures
+only; Kimi never gets the block).
+
+| Arm | Interface given | Without |
+| --- | --- | --- |
+| A0 | 11/16 (69%) | 13/72 (18%) |
+| H-case-back | 12/16 (75%) | 3/16 (19%, older code) |
+
+The names were the loss: both arms rise about 50 pt. Advice adds +6 pt (one run), within
+noise: it neither hurts nor clearly helps feature work once the names are given. Kimi 232k
+tokens. Caveats: notes come from the gold patch, a strong hint (FeatBench's objection to
+NoCode-bench); on fmt-1407 the note is nearly the fix. Qwen's reports restate signatures in
+prose to Kimi (lab notes), so the block stays local but its content partly does not.
+
 ## Cost and exposure
 
 | Run | Consults | Kimi tokens in / out |

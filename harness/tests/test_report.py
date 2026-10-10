@@ -1,7 +1,7 @@
 import pytest
 
 from llm_second_opinion.config import Experiment
-from llm_second_opinion.report import format_table, summarize, wilson_interval
+from llm_second_opinion.report import format_table, stale_warnings, summarize, wilson_interval
 
 
 @pytest.mark.parametrize(
@@ -32,3 +32,11 @@ def test_summarize_ignores_stale_hashes_and_counts_failures(repo):
     [s] = summarize(exp, rows, tasks=2)
     assert (s.planned, s.done, s.failed, s.resolved, s.rate) == (4, 2, 1, 1, 0.5)
     assert "gold" in format_table([s])
+
+
+def test_an_arm_with_only_stale_rows_is_warned_about(repo):
+    exp = Experiment.from_yaml(repo / "experiments/toy.yaml")
+    h = exp.config_hash(exp.arm("gold"))
+    assert stale_warnings(exp, [_row("gold", h), _row("gold", "stale0000000000")]) == []
+    [w] = stale_warnings(exp, [_row("gold", "stale0000000000"), _row("gold", h, status="failed")])
+    assert "gold: 1 done row(s) at config hash stale000" in w

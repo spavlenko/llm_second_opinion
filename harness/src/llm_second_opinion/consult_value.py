@@ -111,7 +111,7 @@ def value_experiment(
     """Rows for every done item at its arm's current config hash, written to
     runs/<experiment>/consult-value.jsonl, and a summary per arm and trigger."""
     from llm_second_opinion.ledger import Ledger
-    from llm_second_opinion.report import current_rows, recorded_hashes
+    from llm_second_opinion.report import current_rows, recorded_hashes, stale_warnings
     from llm_second_opinion.runner import task_image
     from llm_second_opinion.tasks import Manifest
 
@@ -120,9 +120,12 @@ def value_experiment(
     tasks = {t.id: t for t in exp.select(Manifest.from_yaml(exp.tasks)).tasks}
     hashes = recorded_hashes(exp, ledger.fingerprints(exp.name))
     images = {t.id: task_image(t) for t in tasks.values()}
+    ledger_rows = ledger.rows(exp.name)
+    for warning in stale_warnings(exp, ledger_rows, hashes):
+        echo(warning)
     judged = {(r["attempt"], r["request_id"]): r for r in jsonl(exp_dir / UPTAKE_FILE)}
     out: list[dict[str, Any]] = []
-    for row in current_rows(exp, ledger.rows(exp.name), hashes, images):
+    for row in current_rows(exp, ledger_rows, hashes, images):
         if row["status"] != "done" or row["task"] not in tasks or arm not in (None, row["arm"]):
             continue
         rel = attempt_rel(row)
@@ -173,3 +176,62 @@ def summary(rows: list[dict[str, Any]]) -> list[str]:
             ]
             lines.append("  closing: " + ", ".join(cells))
     return lines
+
+
+RECALL_FILE = "recall.jsonl"
+
+
+def recall_experiment(
+    exp: Experiment,
+    runs_dir: Path,
+    interface: dict[str, list[str]],
+    *,
+    echo: Callable[[str], None] = print,
+) -> list[dict[str, Any]]:
+    """Per done item of an interface task (`bench tasks interface`): which of the names the
+    hidden tests need its patch brings in (`interface.recalled`), and whether it resolved.
+    A patch with all of them matched the maintainers' design or recalled it; written to
+    runs/<experiment>/recall.jsonl, with a summary per arm."""
+    from llm_second_opinion.ledger import Ledger
+    from llm_second_opinion.pipeline.interface import recalled
+    from llm_second_opinion.report import current_rows, recorded_hashes, stale_warnings
+    from llm_second_opinion.runner import task_image
+    from llm_second_opinion.tasks import Manifest
+
+    exp_dir = runs_dir / exp.name
+    ledger = Ledger(exp_dir / "ledger.sqlite")
+    tasks = {t.id: t for t in exp.select(Manifest.from_yaml(exp.tasks)).tasks}
+    hashes = recorded_hashes(exp, ledger.fingerprints(exp.name))
+    images = {t.id: task_image(t) for t in tasks.values()}
+    ledger_rows = ledger.rows(exp.name)
+    for warning in stale_warnings(exp, ledger_rows, hashes):
+        echo(warning)
+    out: list[dict[str, Any]] = []
+    for row in current_rows(exp, ledger_rows, hashes, images):
+        names = interface.get(row["task"]) or []
+        if row["status"] != "done" or row["task"] not in tasks or not names:
+            continue
+        rel = attempt_rel(row)
+        d = exp_dir / rel
+        grade = json.loads((d / "grade.json").read_text()) if (d / "grade.json").exists() else {}
+        patch = (
+            (d / "patch.diff").read_text(errors="replace") if (d / "patch.diff").exists() else ""
+        )
+        found = recalled(patch, names)
+        out.append({"arm": row["arm"], "task": row["task"], "seed": row["seed"], "attempt": rel,
+                    "resolved": bool(grade.get("resolved", row.get("resolved"))),
+                    "names": names, "found": found, "all": len(found) == len(names)})  # fmt: skip
+    (exp_dir / RECALL_FILE).write_text("".join(json.dumps(r) + "\n" for r in out))
+    for arm in sorted({r["arm"] for r in out}):
+        rs = [r for r in out if r["arm"] == arm]
+        full = [r for r in rs if r["all"]]
+        part = [r for r in rs if r["found"] and not r["all"]]
+        none = [r for r in rs if not r["found"]]
+        echo(
+            f"{arm}: {len(rs)} interface run(s); all names {len(full)} "
+            f"(resolved {sum(r['resolved'] for r in full)}), some {len(part)} "
+            f"(resolved {sum(r['resolved'] for r in part)}), none {len(none)} "
+            f"(resolved {sum(r['resolved'] for r in none)})"
+        )
+    echo(f"wrote {len(out)} row(s) to {exp_dir / RECALL_FILE}")
+    return out

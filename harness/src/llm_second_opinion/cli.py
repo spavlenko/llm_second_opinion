@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from llm_second_opinion import __version__
 from llm_second_opinion.config import ConfigError, Experiment, load_dotenv
-from llm_second_opinion.consult_value import value_experiment
+from llm_second_opinion.consult_value import recall_experiment, value_experiment
 from llm_second_opinion.contracts import render_schemas, stale_schemas
 from llm_second_opinion.ledger import Ledger
 from llm_second_opinion.metering import read_usage, spend
@@ -641,6 +641,28 @@ def consult_value(experiment: str, runs_dir: Path, arm: str | None) -> None:
 
 
 @main.command()
+@EXPERIMENT
+@RUNS_DIR
+@click.option(
+    "--interface",
+    "interface_file",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    required=True,
+    help="The `bench tasks interface` output for the experiment's tasks.",
+)
+def recall(experiment: str, runs_dir: Path, interface_file: Path) -> None:
+    """Which runs of interface tasks brought in the names the hidden tests need (design or
+    recall, not told by the issue). Offline; writes RUNS_DIR/<experiment>/recall.jsonl."""
+    import yaml
+
+    exp = _load(experiment)
+    if not (runs_dir / exp.name / "ledger.sqlite").exists():
+        raise click.ClickException(f"no ledger in {runs_dir / exp.name}; run the experiment first")
+    interface = yaml.safe_load(interface_file.read_text()) or {}
+    recall_experiment(exp, runs_dir, interface, echo=click.echo)
+
+
+@main.command()
 @click.option(
     "--out",
     type=click.Path(file_okay=False, path_type=Path),
@@ -957,6 +979,40 @@ def tasks_freeze(
         smoke_out = out.with_name(f"{out.stem}-smoke{out.suffix}")
         small.to_yaml(smoke_out, header.replace("Frozen task set", "Smoke subset"))
         click.echo(f"{len(small.tasks)} smoke task(s) -> {smoke_out}")
+
+
+@tasks.command("give-interface")
+@click.argument("manifest", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option(
+    "--notes",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    required=True,
+    help="YAML: task id -> the interface the hidden tests use.",
+)
+@click.option("--version", "version", required=True, help="Version of the new manifest.")
+@click.option("--out", type=click.Path(dir_okay=False, path_type=Path), required=True)
+def tasks_give_interface(manifest: Path, notes: Path, version: str, out: Path) -> None:
+    """Write a manifest of the noted tasks with their interface given: the executor gets it
+    after the issue, the advisor never does (FEA-Bench style). Tests the bugs-vs-features
+    question on the interface tasks."""
+    import yaml
+
+    given = yaml.safe_load(notes.read_text())
+    source = Manifest.from_yaml(manifest)
+    unknown = sorted(set(given) - {t.id for t in source.tasks})
+    if unknown:
+        raise click.ClickException(f"not in {manifest.name}: {', '.join(unknown)}")
+    tasks_ = [
+        t.model_copy(update={"interface": given[t.id]}) for t in source.tasks if t.id in given
+    ]
+    header = (
+        f"# {manifest.name} tasks with their interface given ({notes.name}); written by\n"
+        f"# `bench tasks give-interface`.\n"
+    )
+    Manifest(version=version, source=f"{source.version} + {notes.name}", tasks=tasks_).to_yaml(
+        out, header
+    )
+    click.echo(f"{len(tasks_)} task(s) -> {out}")
 
 
 @tasks.command("interface")

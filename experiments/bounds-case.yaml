@@ -1,0 +1,112 @@
+# Acceptance table: H-case-back with Kimi's one-snippet acceptance check replaced by 4-8 rows of
+# three kinds: the issue's case, siblings that must change the same way (other overloads,
+# types, APIs) and neighbours that must not change (prompts/case/advisor_system_bounds.md,
+# executor_guidance_bounds.md). Held-out logic failures were mostly of these kinds: json-1221
+# fixed one of two overload families for one type; simdjson-2178 turned every
+# INVALID_JSON_POINTER into NO_SUCH_FIELD, also for malformed pointers. Tuning set: the 4
+# held-out logic tasks H-case-back lost 0/2, plus json-3564 (a sibling type, ordered_json).
+# Compare with H-case-back of hold-case (same code) and loop-case (json-3564).
+# Fairness: the design came from these tasks' hidden tests (dev), so a gain here is not
+# evidence; only tasks the design never saw count. The prompts name no repository or API, and
+# Qwen, not Kimi, finds the twins in the code (Kimi sees no code).
+#   bench run experiments/bounds-case.yaml --parallel 2
+name: bounds-case
+tasks: ../tasks/manifests/mswe-full-cpp-v1.yaml
+split: dev
+task_ids:
+  - fmtlib__fmt-2292
+  - nlohmann__json-1221
+  - nlohmann__json-3463
+  - nlohmann__json-3564
+  - simdjson__simdjson-2178
+seeds: 2
+limits: {wall_minutes: 40, max_turns: 80}
+execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
+
+models:
+  local:
+    base_url: "${LOCAL_MODEL_URL}"
+    model: qwen3.8-27b
+    reasoning_effort: medium
+    temperature: 0.6   # Qwen's thinking-mode setting; the server is not deterministic anyway
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+    headers: {"${LOCAL_SESSION_HEADER}": "${LOCAL_SESSION}"}
+    header_env: {"${LOCAL_AUTH_HEADER}": LOCAL_AUTH_KEY}
+  advisor:
+    base_url: "${ADVISOR_URL:-http://advisor.unset.invalid/v1}"
+    model: k3   # Kimi Code plan (api.kimi.ai/coding/v1); flagship K3
+    reasoning_effort: high
+    api_key_env: ADVISOR_API_KEY
+
+agents:
+  pi:
+    adapter: pi
+    version: "0.99.1"
+    options:
+      context_window: 140000
+      max_output_tokens: 60000
+      thinking_level_map:
+        {"off": none, minimal: low, low: low, medium: medium, high: xhigh, xhigh: xhigh, max: xhigh}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+  pi-advisor:  # Kimi rejects the `developer` role pi uses for reasoning models
+    adapter: pi
+    version: "0.99.1"
+    options: {compat: {supportsDeveloperRole: false}}
+
+prompts:
+  case-bounds:
+    base: default
+    executor_guidance: ../prompts/case/executor_guidance_bounds.md
+    consult_tool: ../prompts/case/consult_tool.md
+    brief: ../prompts/case/brief.md
+    advisor_system: ../prompts/case/advisor_system_bounds.md
+    advice_injection: ../prompts/case/advice_injection_uptake.md
+
+  case-bounds2:
+    base: default
+    executor_guidance: ../prompts/case/executor_guidance_bounds2.md
+    consult_tool: ../prompts/case/consult_tool.md
+    brief: ../prompts/case/brief.md
+    advisor_system: ../prompts/case/advisor_system_bounds2.md
+    advice_injection: ../prompts/case/advice_injection_uptake.md
+
+arms:
+  - name: H-case-bounds
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: case-bounds
+      interventions: [consult]
+      report_gate: true
+      experiment_report: true
+      closing_report: true
+      come_back_turns: 25
+      memory: true
+      max_consults: 4
+      reserve_for_end: 0
+      field_target_words: 150
+      answer_target_words: 300
+      rules: {max_advice_code_lines: 15}
+  # Iteration 2: H-case-bounds 4/10 (= H-case-back's rerun). json-1221's sibling rows worked
+  # (2/2, every overload and type); simdjson-2178's keep row (no leading slash) was handled by
+  # other code, so it passed while every error became NO_SUCH_FIELD. Keep rows must reach the
+  # changed code; Qwen picks them.
+  - name: H-case-bounds2
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: case-bounds2
+      interventions: [consult]
+      report_gate: true
+      experiment_report: true
+      closing_report: true
+      come_back_turns: 25
+      memory: true
+      max_consults: 4
+      reserve_for_end: 0
+      field_target_words: 150
+      answer_target_words: 300
+      rules: {max_advice_code_lines: 15}

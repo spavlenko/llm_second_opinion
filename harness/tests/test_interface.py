@@ -1,5 +1,17 @@
-from llm_second_opinion.pipeline.interface import candidates, lookup_command, new_names, qualified
-from llm_second_opinion.tasks import Task
+import re
+
+from click.testing import CliRunner
+
+from llm_second_opinion.adapters.pi import PROMPT, task_prompt
+from llm_second_opinion.cli import main
+from llm_second_opinion.pipeline.interface import (
+    candidates,
+    lookup_command,
+    new_names,
+    qualified,
+    recalled,
+)
+from llm_second_opinion.tasks import Manifest, Task
 
 GOLD = """\
 diff --git a/src/lib.hpp b/src/lib.hpp
@@ -85,3 +97,44 @@ def test_a_name_the_fix_moves_to_another_scope():
 
     assert new_names(t, run) == ["fmt::has_formatter"]
     assert "'[A-Za-z0-9_]::has_formatter([^A-Za-z0-9_]|$)'" in commands[0]
+
+
+def test_recalled_names_in_a_runs_patch():
+    patch = (
+        "--- a/include/x.hpp\n+++ b/include/x.hpp\n@@ -1 +1,2 @@\n"
+        "+#define JSON_USE_GLOBAL_UDLS 1\n+int fresh_namer();\n"
+        "--- /dev/null\n+++ b/src/hasher.hpp\n@@ -0,0 +1 @@\n+struct H {};\n"
+    )
+    names = ["JSON_USE_GLOBAL_UDLS", "fresh_name", "hasher.hpp", "fmt::has_formatter"]
+    # fresh_namer is not fresh_name; the header counts by the file the patch creates.
+    assert recalled(patch, names) == ["JSON_USE_GLOBAL_UDLS", "hasher.hpp"]
+
+
+def test_a_given_interface_reaches_the_executor_outside_the_issue():
+    task = Task(
+        id="t", image="img", problem_statement="Add a hasher.", eval_command="true",
+        interface="class Hasher;",
+    )  # fmt: skip
+    prompt = task_prompt(task)
+    issue = re.search(r"<issue>\s*([\s\S]*?)\s*</issue>", prompt).group(1)  # plugin's taskText
+    assert issue == "Add a hasher."
+    assert "<interface>\nclass Hasher;\n</interface>" in prompt
+    plain = task.model_copy(update={"interface": ""})
+    assert task_prompt(plain) == PROMPT.format(
+        workdir="/testbed", problem_statement="Add a hasher."
+    )
+
+
+def test_give_interface_writes_the_noted_tasks(tmp_path):
+    task = Task(id="t", image="img", problem_statement="p", eval_command="true")
+    other = task.model_copy(update={"id": "u"})
+    Manifest(version="v1", tasks=[task, other]).to_yaml(tmp_path / "m.yaml")
+    (tmp_path / "notes.yaml").write_text("t: |\n  class Hasher;\n")
+    out = tmp_path / "given.yaml"
+    args = ["tasks", "give-interface", str(tmp_path / "m.yaml"), "--notes",
+            str(tmp_path / "notes.yaml"), "--version", "v1-iface", "--out", str(out)]  # fmt: skip
+    result = CliRunner().invoke(main, args)
+    assert result.exit_code == 0, result.output
+    given = Manifest.from_yaml(out)
+    assert given.version == "v1-iface"
+    assert [(t.id, t.interface) for t in given.tasks] == [("t", "class Hasher;\n")]

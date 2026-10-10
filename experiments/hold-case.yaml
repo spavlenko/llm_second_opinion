@@ -3,7 +3,8 @@
 # advisor_system_hold.md). On the holdout Kimi agreed when Qwen argued against correct advice
 # (fmt-2158, json-3543). The 13 logic tasks of holdout-case (interface tasks left out:
 # tasks/manifests/mswe-full-cpp-v1-interface.yaml), 2 seeds; compare per task with
-# holdout-case's H-case-back (which ran before the empty-answer fix, c5f6efe).
+# holdout-case's H-case-back (which ran before the empty-answer fix, c5f6efe). H-case-back
+# rerun here on the same code, for a paired comparison (added after H-case-hold had run).
 #   bench run experiments/hold-case.yaml --parallel 2
 name: hold-case
 tasks: ../tasks/manifests/mswe-full-cpp-v1.yaml
@@ -115,6 +116,23 @@ arms:
     advisor:
       level: L3
       prompts: case-hold
+      interventions: [consult]
+      report_gate: true
+      experiment_report: true
+      closing_report: true
+      come_back_turns: 25
+      memory: true
+      max_consults: 4
+      reserve_for_end: 0
+      field_target_words: 150
+      answer_target_words: 300
+      rules: {max_advice_code_lines: 15}
+  - name: H-case-back
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: case-review
       interventions: [consult]
       report_gate: true
       experiment_report: true
