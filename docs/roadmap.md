@@ -139,11 +139,14 @@ Step 2 carries the most risk: arm64 build problems only show up during validatio
   - [x] Offline A0 rerun (no Kimi): 4/20 (online 7/20)
   - [x] Offline test data for nlohmann/json (`:2` images, manifest `mswe-full-cpp-v1-offline1`, gold 20/20)
   - [x] C++ holdout offline: H-case-back and A0, 20 tasks x 4 seeds (`holdout-offline`): 23/80 vs 15/80, p 0.039
-  - [ ] Turn budget: rerun the `holdout-offline` items that stopped at 80 turns with 120
-        turns and 60 minutes, A0 and H on the same tasks and seeds
+  - [x] Turn budget: rerun the `holdout-offline` items that stopped at 80 turns with 120
+        turns and 60 minutes, A0 and H on the same tasks and seeds: no change (A0 3/18, H 5/18 at both)
   - [x] Gold check on `test`, offline (manifest `mswe-full-cpp-v1-offline2`): 63/63 (grader v3)
   - [ ] Final run on `test`, offline, pre-registered (`final-offline`): A0 and H-case-back, 63 tasks
         x 2 seeds; seed 0 now, seed 1 after the quota reset on 10-16; analysis after both
+  - [x] Final seed 0 done (126/126, none failed; read early at the user's request: A0 22/63, H 21/63)
+  - [ ] Final seed 1 (after 10-16 13:52), then the main test and the `hard`/`easy` subsets on seed 1
+  - [ ] Exploratory: the advice in the 6 pairs only A0 solved (4 H build failures)
   - [ ] Later ablation: internet with a block list of the fix sources (after the offline result)
   - [x] C++ results re-read without the attempts that used the network
   - [ ] Plugin: read pytest failures (summary line, `FAILED` ids) for the brief and triggers
