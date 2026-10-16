@@ -1,0 +1,56 @@
+# Gold patches offline on the 40 dev tasks outside the holdout, before facts-dev: finds tasks
+# whose build or tests need the internet. No model.
+#   bench run experiments/gold-offline-dev.yaml --no-mlflow --parallel 2
+name: gold-offline-dev
+tasks: ../tasks/manifests/mswe-full-cpp-v1-offline3.yaml
+split: dev
+task_ids:
+  - catchorg__Catch2-1614
+  - catchorg__Catch2-1616
+  - catchorg__Catch2-2288
+  - fmtlib__fmt-2070
+  - fmtlib__fmt-2310
+  - fmtlib__fmt-2317
+  - fmtlib__fmt-2394
+  - fmtlib__fmt-2940
+  - fmtlib__fmt-3248
+  - fmtlib__fmt-3537
+  - fmtlib__fmt-3569
+  - fmtlib__fmt-3713
+  - fmtlib__fmt-3727
+  - fmtlib__fmt-3729
+  - fmtlib__fmt-3734
+  - fmtlib__fmt-3819
+  - fmtlib__fmt-3912
+  - nlohmann__json-1138
+  - nlohmann__json-1555
+  - nlohmann__json-18
+  - nlohmann__json-2019
+  - nlohmann__json-2225
+  - nlohmann__json-2332
+  - nlohmann__json-2576
+  - nlohmann__json-3073
+  - nlohmann__json-3446
+  - nlohmann__json-3514
+  - nlohmann__json-3564
+  - nlohmann__json-3664
+  - nlohmann__json-4512
+  - nlohmann__json-4537
+  - nlohmann__json-508
+  - nlohmann__json-708
+  - nlohmann__json-807
+  - simdjson__simdjson-1896
+  - simdjson__simdjson-524
+  - simdjson__simdjson-543
+  - simdjson__simdjson-559
+  - simdjson__simdjson-644
+  - simdjson__simdjson-958
+seeds: 1
+limits: {wall_minutes: 10, max_turns: 10}
+execution: {parallel: 2, cpus: 4, memory_gb: 4, grade_minutes: 20}
+
+models:
+  none: {base_url: "http://unused.invalid/v1", model: none}
+
+arms:
+  - {name: gold, agent: gold, executor: none}

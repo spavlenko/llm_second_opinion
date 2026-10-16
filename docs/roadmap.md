@@ -145,8 +145,12 @@ Step 2 carries the most risk: arm64 build problems only show up during validatio
   - [ ] Final run on `test`, offline, pre-registered (`final-offline`): A0 and H-case-back, 63 tasks
         x 2 seeds; seed 0 now, seed 1 after the quota reset on 10-16; analysis after both
   - [x] Final seed 0 done (126/126, none failed; read early at the user's request: A0 22/63, H 21/63)
-  - [ ] Final seed 1 (after 10-16 13:52), then the main test and the `hard`/`easy` subsets on seed 1
+  - [ ] ~~Final seed 1~~ (not run: Qwen access ended 10-14; final = seed 0, 63 pairs)
   - [ ] Exploratory: the advice in the 6 pairs only A0 solved (4 H build failures)
+  - [x] Facts prompts (H-case-facts) from the live-smoke transcripts
+  - [x] Gold offline on the 40 dev tasks outside the holdout (40/40 on offline3)
+  - [ ] ~~Live-smoke H-case-facts (20 items)~~ (not run: no Qwen)
+  - [ ] ~~facts-dev H arms~~ (A0 done, 40/80; H not run: no Qwen)
   - [ ] Later ablation: internet with a block list of the fix sources (after the offline result)
   - [x] C++ results re-read without the attempts that used the network
   - [ ] Plugin: read pytest failures (summary line, `FAILED` ids) for the brief and triggers

@@ -50,6 +50,13 @@ prompts:
     brief: ../prompts/case-python/brief.md
     advisor_system: ../prompts/case-python/advisor_system_review.md
     advice_injection: ../prompts/case-python/advice_injection_uptake.md
+  case-python-facts:   # the report carries precedent and tests in the way (lab notes 2026-10-11)
+    base: default
+    executor_guidance: ../prompts/case-python/executor_guidance_facts.md
+    consult_tool: ../prompts/case-python/consult_tool_facts.md
+    brief: ../prompts/case-python/brief.md
+    advisor_system: ../prompts/case-python/advisor_system_facts.md
+    advice_injection: ../prompts/case-python/advice_injection_uptake.md
 
 arms:
   - {name: A0, agent: pi, executor: local}
@@ -69,5 +76,22 @@ arms:
       max_consults: 4
       reserve_for_end: 0
       field_target_words: 150
+      answer_target_words: 300
+      rules: {max_advice_code_lines: 15}
+  - name: H-case-facts   # H-case-back with the facts prompts; 200 words for the longer report
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: case-python-facts
+      interventions: [consult]
+      report_gate: true
+      experiment_report: true
+      closing_report: true
+      come_back_turns: 25
+      memory: true
+      max_consults: 4
+      reserve_for_end: 0
+      field_target_words: 200
       answer_target_words: 300
       rules: {max_advice_code_lines: 15}

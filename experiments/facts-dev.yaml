@@ -1,0 +1,141 @@
+# Facts prompts on C++ (lab notes 2026-10-11): A0, H-case-back and H-case-facts on the dev tasks
+# outside the holdout, unscreened, gold offline. The facts prompts were written from 2 Python
+# tasks; these tasks were not read for them. Paired by task and seed against A0 and H-case-back.
+#   bench run experiments/facts-dev.yaml --parallel 3
+name: facts-dev
+tasks: ../tasks/manifests/mswe-full-cpp-v1-offline3.yaml
+split: dev
+task_ids:   # the 40 dev tasks outside the holdout; gold offline 40/40 on offline3
+  - catchorg__Catch2-1614
+  - catchorg__Catch2-1616
+  - catchorg__Catch2-2288
+  - fmtlib__fmt-2070
+  - fmtlib__fmt-2310
+  - fmtlib__fmt-2317
+  - fmtlib__fmt-2394
+  - fmtlib__fmt-2940
+  - fmtlib__fmt-3248
+  - fmtlib__fmt-3537
+  - fmtlib__fmt-3569
+  - fmtlib__fmt-3713
+  - fmtlib__fmt-3727
+  - fmtlib__fmt-3729
+  - fmtlib__fmt-3734
+  - fmtlib__fmt-3819
+  - fmtlib__fmt-3912
+  - nlohmann__json-1138
+  - nlohmann__json-1555
+  - nlohmann__json-18
+  - nlohmann__json-2019
+  - nlohmann__json-2225
+  - nlohmann__json-2332
+  - nlohmann__json-2576
+  - nlohmann__json-3073
+  - nlohmann__json-3446
+  - nlohmann__json-3514
+  - nlohmann__json-3564
+  - nlohmann__json-3664
+  - nlohmann__json-4512
+  - nlohmann__json-4537
+  - nlohmann__json-508
+  - nlohmann__json-708
+  - nlohmann__json-807
+  - simdjson__simdjson-1896
+  - simdjson__simdjson-524
+  - simdjson__simdjson-543
+  - simdjson__simdjson-559
+  - simdjson__simdjson-644
+  - simdjson__simdjson-958
+seeds: 2
+limits: {wall_minutes: 40, max_turns: 80}
+execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
+
+models:
+  local:
+    base_url: "${LOCAL_MODEL_URL}"
+    model: qwen3.8-27b
+    reasoning_effort: medium
+    temperature: 0.6   # Qwen's thinking-mode setting; the server is not deterministic anyway
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+    headers: {"${LOCAL_SESSION_HEADER}": "${LOCAL_SESSION}"}
+    header_env: {"${LOCAL_AUTH_HEADER}": LOCAL_AUTH_KEY}
+  advisor:
+    base_url: "${ADVISOR_URL:-http://advisor.unset.invalid/v1}"
+    model: k3   # Kimi Code plan (api.kimi.ai/coding/v1); flagship K3
+    reasoning_effort: high
+    api_key_env: ADVISOR_API_KEY
+
+# Kimi K3 API list price (USD per 1M tokens; cached price unknown, so cached input is billed
+# as input: an upper bound). The local executor costs nothing per token.
+prices:
+  advisor: {input_per_mtok: 5, output_per_mtok: 15}
+  local: {input_per_mtok: 0, output_per_mtok: 0}
+
+agents:
+  pi:
+    adapter: pi
+    version: "0.99.1"
+    options:
+      context_window: 140000
+      max_output_tokens: 60000
+      thinking_level_map:
+        {"off": none, minimal: low, low: low, medium: medium, high: xhigh, xhigh: xhigh, max: xhigh}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+  pi-advisor:  # Kimi rejects the `developer` role pi uses for reasoning models
+    adapter: pi
+    version: "0.99.1"
+    options: {compat: {supportsDeveloperRole: false}}
+
+prompts:
+  case-review:
+    base: default
+    executor_guidance: ../prompts/case/executor_guidance_uptake.md
+    consult_tool: ../prompts/case/consult_tool.md
+    brief: ../prompts/case/brief.md
+    advisor_system: ../prompts/case/advisor_system_review.md
+    advice_injection: ../prompts/case/advice_injection_uptake.md
+  case-facts:   # the report carries precedent and tests in the way
+    base: default
+    executor_guidance: ../prompts/case/executor_guidance_facts.md
+    consult_tool: ../prompts/case/consult_tool_facts.md
+    brief: ../prompts/case/brief.md
+    advisor_system: ../prompts/case/advisor_system_facts.md
+    advice_injection: ../prompts/case/advice_injection_uptake.md
+
+arms:
+  - {name: A0, agent: pi, executor: local}
+  - name: H-case-back
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: case-review
+      interventions: [consult]
+      report_gate: true
+      experiment_report: true
+      closing_report: true
+      come_back_turns: 25
+      memory: true
+      max_consults: 4
+      reserve_for_end: 0
+      field_target_words: 150
+      answer_target_words: 300
+      rules: {max_advice_code_lines: 15}
+  - name: H-case-facts   # H-case-back with the facts prompts; 200 words for the longer report
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: case-facts
+      interventions: [consult]
+      report_gate: true
+      experiment_report: true
+      closing_report: true
+      come_back_turns: 25
+      memory: true
+      max_consults: 4
+      reserve_for_end: 0
+      field_target_words: 200
+      answer_target_words: 300
+      rules: {max_advice_code_lines: 15}
