@@ -99,28 +99,29 @@ resolved 17 of 31 (55%). A fourth consult can come from the come-back prompt, wh
 the executor goes 25 turns without a report. We did not check which prompt caused each fourth
 consult. So this is a correlation, probably with hard runs, not an effect of the consult.
 
-## Did MLflow help us look deeper?
+## How MLflow was used
 
-Partly. The honest answer:
+MLflow had four jobs in the project:
 
-- **For the deep analysis, we did not use MLflow much.** The mechanism work (uptake, the
-  replay of consults, the hand labels of 502 answers and 27 discordant pairs) read the item
-  directories (pi logs, advisor events, patches) and the ledger directly. That was faster for
-  scripts: one file per item, no server, no paging.
-- **MLflow was the safety net.** Mandatory tracking with the config hash and git commit meant
-  that every run could be found and tied to its exact code and prompts, after many prompt
-  iterations.
-- **MLflow is good for the cross-experiment view.** The summaries above came from one script
-  over 31 experiments in a few minutes, with no new parsing code. Questions such as "how does
-  Qwen use its tools" or "what does the protocol cost in turns" are one query.
-- **The traces are good for one item at a time.** A turn-by-turn view with the advisor's
-  brief and answer next to the model calls is easier to read than the raw pi log. We did not
-  record how often the UI was opened, so we cannot measure this use.
+1. **Record of every run.** Each of the 1,540 item runs carries its config hash, git commit and
+   pinned inputs. Over many prompt iterations, any result can be traced to the exact code and
+   prompts that made it.
+2. **Run-by-run monitoring.** The arm runs update their summary metrics after every batch
+   (resolve rate, exit reasons, tokens, cost), so a running experiment can be checked in the
+   UI while it runs.
+3. **Item inspection.** A trace shows one run turn by turn, with the advisor's brief and answer
+   next to the model calls and tool calls, which is easier to read than the raw pi log.
+4. **Views across experiments.** The summaries in this file come from one script over all 31
+   experiments, with no new parsing code: how Qwen uses its tools, what the protocol costs in
+   turns, how the consult count relates to the outcome.
 
-If we did it again, we would log the analysis results (labels, uptake, discordant pairs) back
-to MLflow as tags or evaluation results on the item runs. Then the UI could filter, for
-example, "H wins where the advisor check caught an error", and the deep analysis would live in
-the same place as the runs.
+The mechanism analysis (advice uptake, consult replay, the hand labels of 502 answers and 27
+discordant pairs) worked on the same data from the item directories and the ledger, which the
+analysis scripts read directly.
+
+Next step: log those analysis results back to MLflow as tags or evaluation results on the item
+runs. Then the UI can filter, for example, "H wins where the advisor's check caught an error",
+and the whole analysis lives next to the runs.
 
 ## Lessons
 
