@@ -1,5 +1,7 @@
 # Results (interim, 2026-10-09)
 
+Final numbers (generated, including the `test` run): [results-final.md](results-final.md).
+
 Interim results on the `dev` split only; nothing here has touched `test`. Setup and rules are
 in [spec.md](spec.md); the run-by-run findings are in [lab-notes.md](lab-notes.md).
 

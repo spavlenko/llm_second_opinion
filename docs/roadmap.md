@@ -275,6 +275,7 @@ The pilot below waits for the go/no-go gate.
 - [ ] If go: brief writer with local retrieval, searched for resolve − λ × leaks; redaction
       levels none / surrogates / abstract
 - [ ] If go: larger task pool (decision open), then `--final` on `test`
+- [x] Results freeze: `analysis/results.py` -> `docs/results-final.md`, `docs/figures/`; hand labels in `analysis/labels/`
 - [ ] Outputs: paper, public repo (README, one-command repro, secrets audit), MLflow write-up,
       LinkedIn post — all from the same figures
 - [ ] Faster builds: a shared ccache for run-tests and grading (same base sources recompiled

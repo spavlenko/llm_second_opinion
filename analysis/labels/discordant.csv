@@ -1,0 +1,28 @@
+set,task,seed,winner,mechanism
+live,conan-io__conan-18832,0,A0,advisor chose or endorsed the wrong design
+live,conan-io__conan-18832,1,A0,advisor chose or endorsed the wrong design
+live,koxudaxi__datamodel-code-generator-2454,0,A0,advisor chose or endorsed the wrong design
+live,koxudaxi__datamodel-code-generator-2454,1,A0,advisor chose or endorsed the wrong design
+final,nlohmann__json-1821,0,A0,advisor chose or endorsed the wrong design
+holdout,fmtlib__fmt-2292,1,A0,advisor chose or endorsed the wrong design
+final,fmtlib__fmt-1837,0,A0,executor recall overturned correct advice
+final,fmtlib__fmt-974,0,A0,interface or name miss
+final,simdjson__simdjson-1712,0,A0,interface or name miss
+holdout,catchorg__Catch2-2394,0,A0,interface or name miss
+final,nlohmann__json-1301,0,A0,single_include omission
+final,nlohmann__json-2866,0,A0,noise
+final,fmtlib__fmt-3272,0,H,advisor check caught a real error
+final,fmtlib__fmt-3750,0,H,advisor check caught a real error
+holdout,fmtlib__fmt-2158,2,H,advisor check caught a real error
+final,nlohmann__json-2258,0,H,advisor check caught a real error
+holdout,nlohmann__json-3543,2,H,advisor check caught a real error
+holdout,nlohmann__json-3605,2,H,advisor check caught a real error
+holdout,simdjson__simdjson-2178,0,H,advisor check caught a real error
+holdout,nlohmann__json-1221,0,H,advisor recalled upstream wording
+holdout,nlohmann__json-1221,3,H,advisor recalled upstream wording
+final,nlohmann__json-1446,0,H,A0 build failure or omission
+holdout,fmtlib__fmt-2158,0,H,A0 build failure or omission
+holdout,nlohmann__json-2989,0,H,A0 build failure or omission
+final,nlohmann__json-3109,0,H,advisor confirmed executor design
+holdout,catchorg__Catch2-2187,1,H,executor alone against advice
+holdout,fmtlib__fmt-2292,2,H,noise
