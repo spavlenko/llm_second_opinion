@@ -1,43 +1,40 @@
-# LinkedIn draft (interim; numbers from docs/results.md)
+# LinkedIn draft (final; numbers from docs/results-final.md)
 
 Can a cloud model give a local coding agent a useful second opinion, when the code itself
 must stay on your machine?
 
-I've been testing this on 25 real C++ bugs from Multi-SWE-bench (fmt, nlohmann/json, Catch2).
-A local Qwen 27B agent does the work; Kimi K3 in the cloud only gives advice, based on what the
-agent chooses to tell it.
+I tested this on real C++ bugs from Multi-SWE-bench (fmt, nlohmann/json, simdjson, Catch2),
+offline. A local Qwen 27B agent does all the work. Kimi K3 in the cloud never sees a file: it
+reads only the issue, the agent's written reports and the latest build or test output.
 
-Before testing the advisor, I set a bar: three free local attempts and a local picker. Cloud
-help has to beat that, not just a single run.
+Hints alone did not beat three free local attempts. What helped on my tuning tasks was a
+protocol: the agent investigates and reports before its first edit, runs the experiment Kimi
+proposes, and files a closing report that Kimi reviews before the agent stops.
 
-What I found so far:
+The results:
 
-1. Asking Kimi to pick the best of three local patches barely helped: 28 vs 25 out of 74.
-   Even a perfect picker would only reach 38. Most wrong patches fail on an API the
-   hidden tests expect, which no diff review can see.
+1. On 20 held-out tasks (80 paired runs): 19% → 29% resolved, +10 points (95% CI +2 to +19).
+   On logic bugs +17 points.
 
-2. Hints during the run lifted a single attempt from ~20 to 25 resolved out of 75, exactly
-   matching the three-attempt bar. No gain.
+2. Then the pre-registered test on 63 fresh tasks: 35% alone, 33% with the advisor. No gain.
 
-3. Then I read what Kimi had actually been shown. It never saw a single command output, the
-   agent's reasoning or its edits. It was guessing. Once the brief carried that evidence, its
-   advice turned into real diagnoses: it caught a signed/unsigned bug, and pointed to the same
-   fix the maintainers made upstream.
+The held-out tasks were screened as tasks where the agent alone fails and Kimi with full access
+succeeds. That screen favoured the advisor. The fresh tasks were not screened, and the gain
+was gone.
 
-4. And yet: better diagnoses did not mean more fixes. With the evidence brief the agent
-   resolved 19 of 60, against 23 for three free local attempts. The early runs that looked
-   better (8 of 18) were noise.
+Why? I read all 27 runs where only one side succeeded:
+- In 7 of 15 advisor wins, Kimi asked for a check that caught a real error.
+- In 6 of 12 losses, Kimi approved or chose the wrong design. Without the code, it judges the
+  report, and a well-written report of a wrong fix gets approved.
 
-So the bottleneck is not only what the advisor sees. Next I'm measuring whether the local
-agent actually acts on advice that is right.
+The two effects cancel. Advice cost about $0.10 per task.
 
-Lessons so far:
-- Check what your advisor sees before tuning what it says.
-- Single runs of a local agent are noisy. Compare many seeds per task.
-- If a failed advice call doesn't fail the run, an outage quietly turns your "advised" agent
-  back into the plain one.
+Lessons:
+- Screened tasks make a good tuning set and a bad estimate. Pre-register the test.
+- A blind advisor is good at "show me the evidence" and bad at "this design is right".
+- Read what your advisor actually sees before you tune what it says.
 
-The harness (Python + MLflow, with a TypeScript pi extension for the advisor) will be
-open-source. More soon.
+The harness (Python + MLflow, a TypeScript pi extension for the advisor), the data and the
+paper draft are open-source: <repo link>
 
 #LLM #AIAgents #SoftwareEngineering #Privacy #MLflow

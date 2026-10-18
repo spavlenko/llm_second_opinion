@@ -1,0 +1,291 @@
+# A Second Opinion Without the Code: A Cloud Advisor for a Local Coding Agent
+
+Draft, 2026-10-18. Every number comes from [results-final.md](results-final.md), which
+`analysis/results.py` generates from the run ledgers.
+
+## Abstract
+
+Some code must not leave the machine. A local open-weight model can work on it, but it is
+weaker than cloud models. We ask whether a cloud model can help a local coding agent when the
+cloud model never sees the source code. The executor, Qwen3.8 27B, runs locally in the pi
+agent on offline C++ tasks from Multi-SWE-bench. The advisor, Kimi K3, gets only prose: the
+issue, the executor's written reports and the latest build or test output. We tuned a
+"case" protocol on development tasks: the executor investigates and reports before its first
+edit, runs the experiment the advisor proposes, and files a closing report that the advisor
+reviews. On 20 screened holdout tasks (80 pairs), the protocol raised the resolve rate from
+19% to 29% (+10 pt, 95% CI +2..+19, McNemar p = 0.039). On the pre-registered test split
+(63 unscreened tasks, one seed), it did not: 35% alone and 33% with the advisor (−2 pt,
+CI −11..+10, p = 1.000). The advisor cost about $0.10 per task. Hand labels of 502 advisor
+answers and 27 discordant pairs show both directions: an advisor check caught a real error in
+7 of 15 wins for the advisor arm, and the advisor chose or endorsed the wrong design in 6 of 12
+wins for the agent alone. The gain on the holdout does not hold on unscreened tasks.
+
+## 1. Introduction
+
+Agents for coding send the repository to a cloud model. For proprietary or regulated code
+this is not allowed. A local model avoids the problem, but local models resolve fewer tasks.
+
+A middle way is a **second opinion**: the local agent does all the work and asks a stronger
+cloud model for advice in words. The advisor sees what the agent tells it, not the files.
+Anthropic's advisor tool uses the same pattern, but its advisor reads the full transcript.
+PAPILLON and Minions split the work between a local and a cloud model, but not for agents that
+edit a repository.
+
+Our questions:
+
+1. Does prose-only advice raise a local coding agent's resolve rate?
+2. Through what mechanism does it help or hurt?
+3. What does it cost?
+
+Contributions:
+
+- A harness that runs a local agent and a cloud advisor on offline, validated C++ tasks, and
+  records every byte sent to the advisor ([spec.md](spec.md)).
+- A case protocol for prose-only consults, tuned on development tasks.
+- A pre-registered test with a null result, next to a positive result on screened tasks.
+- Hand labels of every advisor answer and every discordant pair
+  ([analysis/labels/](../analysis/labels/)).
+
+## 2. Related work
+
+See [related-work.md](related-work.md). In short:
+
+- **Advisor tool** (Anthropic): the executor consults a stronger model mid-task. The advisor
+  sees the full transcript. Gains shrink as the executor gets closer to the advisor.
+- **PAPILLON**: a local model writes the query for a remote model, and prompts are tuned
+  against quality minus leakage.
+- **Minions**: the cloud model plans, and the local model reads the data.
+- **Re-identification and memorisation**: models re-identify text from context, and
+  SWE-bench-style repositories are memorised. Removing code does not remove all exposure.
+
+## 3. Setup
+
+### 3.1 Agents and models
+
+- **Executor:** Qwen3.8 27B on the user's own machine, temperature 0.6, reasoning effort
+  medium. It runs in pi 0.99.1 inside a Docker container per task.
+- **Advisor:** Kimi K3 through its API, reasoning effort high.
+- **Budget:** 80 turns and 40 minutes per run, the same for both arms. Consults spend turns.
+- **Offline:** task containers have no internet. In earlier online runs, agents fetched the
+  upstream fixes, so we report only offline runs.
+
+### 3.2 Arms
+
+- **A0:** the executor alone.
+- **H (H-case-back):** the executor with a `consult` tool and the case protocol.
+
+### 3.3 What the advisor sees
+
+The consult brief carries three things only:
+
+1. the executor's report, written in prose (target about 150 words per field)
+2. the issue text
+3. the latest failed build or test output
+
+It carries no source files, diffs, executor reasoning or edits. The advisor answers in about
+300 words, with at most 15 lines of code (an acceptance check). Answers stay in the advisor's
+memory for later consults in the same run.
+
+Build and test output can quote source lines (a compiler error quotes the line it rejects).
+So "no source code" means no files or diffs, not zero code tokens.
+
+### 3.4 The case protocol
+
+We tuned the protocol in six iterations on 5 development tasks × 2 seeds (spec Decision log,
+2026-10-09). Each iteration fixed a loss we saw in the transcripts:
+
+1. **Report gate:** edits are refused until the executor files an investigation report.
+   The advisor answers with 2–3 candidate causes, an experiment and a prediction for each,
+   and acceptance criteria.
+2. **Closing report:** when the executor stops after edits, it reports what it changed and
+   the test results. The advisor reviews them.
+3. **Tests that encode the bug:** the executor may leave such a test failing and report it.
+4. **Uptake:** the executor runs an experiment before it edits, and it may set advice aside
+   only by citing a command's output. "Recall is not evidence."
+5. (Not kept: acceptance checks written from user code.)
+6. **Come back:** after 25 turns without a report, the executor is asked to report. Before it
+   approves a closing report, the advisor names the strongest reason the maintainers would
+   reject the change and checks it.
+
+At most 4 consults per run.
+
+### 3.5 Tasks and grading
+
+- **C++ tasks:** 123 Multi-SWE-bench C++ instances (nlohmann/json, fmt, simdjson, Catch2),
+  built for arm64 and validated with the gold patch. Split into 60 `dev` and 63 `test` tasks.
+- **Grading:** the upstream fail-to-pass and pass-to-pass tests, run offline. The gold patch
+  passes on all 63 test tasks.
+- **Interface tasks:** tasks whose hidden tests need a name that only the upstream fix brings
+  in. We labelled them before the runs (17 of 63 test tasks, 8 of 20 holdout tasks). On these
+  tasks an agent passes only by naming things as the maintainers did, or by recall.
+- **Holdout:** 20 `dev` tasks not used for tuning, screened as signal tasks: A0 resolved at
+  most 1/3 of runs and A4 (Kimi as the agent, with full access) at least 2/3. Four seeds.
+- **Test:** all 63 `test` tasks, unscreened. Pre-registered on 2026-10-11 with McNemar on all
+  pairs as the main test.
+
+### 3.6 Statistics
+
+Pairs are (task, seed). We report the resolved-rate difference with a paired bootstrap CI over
+tasks (10,000 resamples) and an exact two-sided McNemar test on the discordant pairs.
+
+## 4. Results
+
+### 4.1 Confirmatory: the test split
+
+| Comparison | Pairs | A0 | H | Diff (pt) | 95% CI | H-only / A0-only | McNemar p |
+|---|---|---|---|---|---|---|---|
+| All tasks (main test) | 63 | 22/63 (35%) | 21/63 (33%) | −2 | −11..+10 | 5 / 6 | 1.000 |
+| Logic tasks | 46 | 21/46 (46%) | 20/46 (43%) | −2 | −15..+11 | 4 / 5 | 1.000 |
+| Interface tasks | 17 | 1/17 (6%) | 1/17 (6%) | +0 | −18..+18 | 1 / 1 | 1.000 |
+
+The advisor did not raise the resolve rate on unscreened tasks. The CI excludes gains above
+10 pt.
+
+### 4.2 Exploratory: holdout and follow-ups
+
+| Comparison | Pairs | A0 | H | Diff (pt) | 95% CI | H-only / A0-only | McNemar p |
+|---|---|---|---|---|---|---|---|
+| Holdout: all | 80 | 15/80 (19%) | 23/80 (29%) | +10 | +2..+19 | 10 / 2 | 0.039 |
+| Holdout: logic | 48 | 14/48 (29%) | 22/48 (46%) | +17 | +6..+27 | 9 / 1 | 0.021 |
+| Holdout: interface | 32 | 1/32 (3%) | 1/32 (3%) | +0 | −9..+9 | 1 / 1 | 1.000 |
+| Holdout, 120 turns | 18 | 3/18 (17%) | 5/18 (28%) | +11 | +0..+35 | 2 / 0 | 0.500 |
+| Interface given | 16 | 11/16 (69%) | 12/16 (75%) | +6 | −12..+25 | 2 / 1 | 1.000 |
+| Live-smoke (Python) | 20 | 4/20 (20%) | 0/20 (0%) | −20 | −50..+0 | 0 / 4 | 0.125 |
+
+![Paired differences](figures/paired-diff.svg)
+
+- **Holdout:** a clear gain, all of it on logic tasks.
+- **120 turns:** the pairs that stopped at 80 turns, rerun with 120. The gain stays, so the
+  turn budget does not explain it.
+- **Interface given:** the executor gets the declarations the hidden tests use (the advisor
+  does not). Both arms then resolve most tasks, and the advisor adds little. The interface
+  tasks fail on naming, not on the fix.
+- **Live-smoke:** 10 recent Python tasks from SWE-bench-Live. The advisor arm lost all 4
+  discordant pairs. The prompts were shaped for C++.
+
+### 4.3 How runs end
+
+| Run | Arm | Finished | Turn limit | Build failed |
+|---|---|---|---|---|
+| Test | A0 | 53 | 10 | 23/63 |
+| Test | H | 43 | 20 | 23/63 |
+| Holdout | A0 | 74 | 6 | 37/80 |
+| Holdout | H | 66 | 13 (+1 crash) | 33/80 |
+
+The advisor arm stops at the turn limit about twice as often. The protocol spends turns on
+reports and experiments.
+
+### 4.4 Single-arm runs
+
+- **facts-dev:** A0 resolves 40/80 (50%) on the other 40 `dev` tasks. The H arms were not run.
+- **AtCoder pilot:** A0 resolves 20/22 (91%) of AtCoder ABC D–G problems, graded on the sample
+  tests only. This is an upper bound and leaves no room for an advisor to help.
+
+## 5. Mechanism
+
+One coder (not blind) labelled every advisor answer in the H runs of the test, holdout and
+live-smoke sets.
+
+| Label | Consults |
+|---|---|
+| Confirm | 312 |
+| Check (evidence gap, extra test, "not done") | 125 |
+| Change of plan from the advisor's prior or the issue | 46 |
+| Change of plan from upstream recall | 13 |
+| Change of plan from the executor's local evidence | 5 |
+| Empty answer | 1 |
+| Total | 502 |
+
+Most answers (62%) only confirm. Per item, by the strongest advisor action, against the
+paired A0 run:
+
+| Item type | Items | A0 | H | H-only | A0-only |
+|---|---|---|---|---|---|
+| Advisor checked, plan unchanged | 63 | 22 | 26 | 10 | 6 |
+| Advisor only confirmed | 50 | 14 | 10 | 1 | 5 |
+| Advisor changed the plan (prior or recall) | 42 | 5 | 7 | 3 | 1 |
+| Plan changed from local evidence only | 4 | 0 | 1 | 1 | 0 |
+
+The 27 discordant pairs, by mechanism:
+
+| Winner | Mechanism | Pairs |
+|---|---|---|
+| A0 | advisor chose or endorsed the wrong design | 6 |
+| A0 | interface or name miss | 3 |
+| A0 | executor recall overturned correct advice | 1 |
+| A0 | single_include omission | 1 |
+| A0 | noise | 1 |
+| H | advisor check caught a real error | 7 |
+| H | A0 build failure or omission | 3 |
+| H | advisor recalled upstream wording | 2 |
+| H | advisor confirmed executor design | 1 |
+| H | executor alone against advice | 1 |
+| H | noise | 1 |
+
+![Discordant pairs by mechanism](figures/discordant-mechanisms.svg)
+
+Our reading:
+
+- **Checks help.** When the advisor asks for evidence or an extra test, the executor finds
+  real errors.
+- **Endorsement hurts.** Without the code, the advisor judges the design from the executor's
+  report. When the report describes a wrong design well, the advisor approves it, and the
+  executor stops with more confidence.
+- **Confirmations are not neutral.** On items where the advisor only confirmed, A0 won 5 of 6
+  discordant pairs.
+
+The two effects nearly cancel on unscreened tasks. On the screened holdout, where A0 often
+fails, checks had more errors to catch.
+
+## 6. Cost
+
+| Run | H items | Kimi tokens | Per item | USD | USD per item |
+|---|---|---|---|---|---|
+| Test | 63 | 0.79M | 12.5k | $6.25 | $0.099 |
+| Holdout | 80 | 1.06M | 13.3k | $7.94 | $0.099 |
+| Holdout, 120 turns | 18 | 0.25M | 14.0k | $2.00 | $0.111 |
+| Interface given | 16 | 0.23M | 14.5k | $1.74 | $0.109 |
+| Live-smoke | 20 | 0.27M | 13.6k | $2.02 | $0.101 |
+
+At the Kimi K3 list price ($5 / $15 per 1M input / output tokens, cached input billed as
+input), a task costs about $0.10 of advice. The executor is local. For comparison, Kimi as the
+full agent (A4) used about 0.33M tokens per item on the Python tasks, about 25 times more.
+
+## 7. Deviations from the pre-registration
+
+- **Seed 1 was not run.** Access to the executor model ended on 2026-10-14. The main test uses
+  the 63 pairs of seed 0, not the pre-registered 126.
+- **Seed 0 was read early** (2026-10-11), before seed 1 was due, at the author's request.
+  Nothing in the arms changed after that read.
+- **The hard/easy subset analysis was not done.** It needed seed 1.
+
+## 8. Limitations
+
+- One executor and one advisor. A weaker executor may gain more.
+- Small samples: the test CI is about ±10 pt.
+- The holdout was screened with A4, which favours H. The holdout result is exploratory.
+- One coder made all labels, and the coder was not blind to the arm.
+- No full-context advisor arm on the test split, so we cannot give the price of privacy as a
+  resolve-rate difference. A4 was too expensive.
+- Exposure is lower but not zero: the issue and the build output go to the advisor, and the
+  repositories are public and likely memorised. We did not run a re-identification probe on
+  the briefs.
+- Multi-SWE-bench tasks are likely in both models' training data.
+
+## 9. Future work
+
+- **New code, not bug fixes.** The advisor may help more when the executor writes new code.
+  Our data does not support this yet (interface given: 11 vs 12 of 16; AtCoder at the ceiling).
+  An AtCoder test with hidden tests would check it.
+- **A second rater** for the discordant pairs.
+- **Re-identification probe:** can the advisor name the file or function from the brief?
+- **Less endorsement:** an advisor that asks for evidence before it confirms a design.
+- **Other model pairs**, and a full-context arm to give the price of privacy.
+
+## 10. Reproducibility
+
+- Code, prompts, configs and manifests: this repository. Each run records its config hash.
+- Results: `python analysis/results.py` rebuilds [results-final.md](results-final.md) and the
+  figures from the run ledgers and the hand labels.
+- Run data: [data.md](data.md) describes the archive (ledgers, patches, grades, transcripts)
+  and how to rebuild the results from it with `LSO_RUNS`.
