@@ -1,0 +1,8 @@
+# AtCoder pilot base: g++ for the solution, git for the harness. Debian: Node needs glibc.
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends g++ git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY run-tests /opt/lso/run-tests
+COPY run-tests /opt/lso/grade
+RUN chmod +x /opt/lso/run-tests /opt/lso/grade
+WORKDIR /testbed

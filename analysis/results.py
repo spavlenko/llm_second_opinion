@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import collections
 import csv
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,7 +30,7 @@ from llm_second_opinion.runner import task_image
 from llm_second_opinion.tasks import Manifest
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNS = ROOT / "runs"
+RUNS = Path(os.environ.get("LSO_RUNS", ROOT / "runs"))  # or the unpacked data archive
 OUT = ROOT / "docs" / "results-final.md"
 FIGS = ROOT / "docs" / "figures"
 IFACE_TEST = ROOT / "tasks/manifests/mswe-full-cpp-v1-offline2-interface.yaml"
@@ -210,6 +211,9 @@ def figures(forest: list[tuple[str, Paired]], mech: list[tuple[str, str, int]]) 
     import matplotlib
 
     matplotlib.use("Agg")
+    matplotlib.rcParams["svg.hashsalt"] = (
+        "lso"  # stable ids: a rebuild gives the same file
+    )
     import matplotlib.pyplot as plt
 
     FIGS.mkdir(parents=True, exist_ok=True)
@@ -227,7 +231,7 @@ def figures(forest: list[tuple[str, Paired]], mech: list[tuple[str, str, int]]) 
     ax.set_yticks(range(len(forest)), [label for label, _ in reversed(forest)])
     ax.set_xlabel("H - A0, resolved rate (pt), 95% bootstrap CI over tasks")
     fig.tight_layout()
-    fig.savefig(FIGS / "paired-diff.svg")
+    fig.savefig(FIGS / "paired-diff.svg", metadata={"Date": None})
     fig.savefig(FIGS / "paired-diff.png", dpi=150)
     plt.close(fig)
 
@@ -240,7 +244,7 @@ def figures(forest: list[tuple[str, Paired]], mech: list[tuple[str, str, int]]) 
     )
     ax.set_xlabel("discordant pairs")
     fig.tight_layout()
-    fig.savefig(FIGS / "discordant-mechanisms.svg")
+    fig.savefig(FIGS / "discordant-mechanisms.svg", metadata={"Date": None})
     fig.savefig(FIGS / "discordant-mechanisms.png", dpi=150)
     plt.close(fig)
 

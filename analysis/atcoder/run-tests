@@ -1,0 +1,26 @@
+#!/bin/sh
+# Compile /testbed/solution.cpp and run it on the samples in /opt/lso/tests.
+# Output is compared token by token. Time limit per sample: 2x the problem limit.
+cd /testbed || exit 2
+read TL ML < /opt/lso/tests/limits
+if [ ! -f solution.cpp ]; then echo "run-tests: build failed: /testbed/solution.cpp not found"; exit 1; fi
+if ! g++ -std=c++20 -O2 -o /tmp/sol solution.cpp 2>/tmp/cc.log; then
+  head -c 4000 /tmp/cc.log; echo "run-tests: build failed"; exit 1
+fi
+LIM=$(awk "BEGIN{print 2*$TL}")
+n=0; bad=0
+for f in /opt/lso/tests/*.in; do
+  i=$(basename "$f" .in); n=$((n+1))
+  timeout "$LIM" /tmp/sol < "$f" > /tmp/out.$i 2>/tmp/err.$i; rc=$?
+  if [ $rc -eq 124 ]; then echo "sample $i: TIME LIMIT (${LIM}s)"; bad=$((bad+1)); continue; fi
+  if [ $rc -ne 0 ]; then echo "sample $i: RUNTIME ERROR (exit $rc)"; head -c 500 /tmp/err.$i; bad=$((bad+1)); continue; fi
+  if tr -s '[:space:]' '\n' < /tmp/out.$i | sed '/^$/d' > /tmp/a.$i \
+     && tr -s '[:space:]' '\n' < /opt/lso/tests/$i.out | sed '/^$/d' > /tmp/b.$i \
+     && cmp -s /tmp/a.$i /tmp/b.$i; then echo "sample $i: ok"
+  else
+    echo "sample $i: WRONG ANSWER"; echo "  expected: $(head -c 300 /opt/lso/tests/$i.out)"; echo "  got:      $(head -c 300 /tmp/out.$i)"
+    bad=$((bad+1))
+  fi
+done
+if [ $bad -gt 0 ]; then echo "$bad tests failed out of $n"; exit 1; fi
+echo "all $n samples passed"
