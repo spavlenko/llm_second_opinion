@@ -115,6 +115,28 @@ MLflow had four jobs in the project:
    experiments, with no new parsing code: how Qwen uses its tools, what the protocol costs in
    turns, how the consult count relates to the outcome.
 
+Two findings started from MLflow queries (session logs, 2026-10-08 and 2026-10-10):
+
+- **Agents used the internet.** The bash spans in the traces of the A4 runs (Kimi with full
+  access) held network commands in 31 of 57 traces: 217 calls to the GitHub API (PRs,
+  commits), raw upstream files, `git clone` and `git ls-remote`. A script over all logs then
+  found the same in Qwen's runs (C++ A0: resolved 72% with a fetch, 25% without; lab notes
+  2026-10-10). From then on, every main run was offline.
+- **Build failures cluster by task.** A per-task table of the item runs showed tasks where
+  almost every A0 run ended in `build_failed` (Catch2-2394 and Catch2-2849: 8 of 9). The logs
+  showed why: the hidden tests call names that only the maintainers' fix adds. These became
+  the interface tasks, labelled before the test run.
+
+The same day's within-task comparison showed that no run metric separates resolved from failed
+runs of one task (resolved runs used fewer turns in only 9 of 23 tasks). The across-task
+medians above mostly reflect task difficulty.
+
+MLflow also counts `tool_call_nudges`: the times Qwen wrote a tool call as text
+(`<tool_call><function=bash>`), so that pi saw no call. We found this bug in the calibration
+logs (4 of 62 runs had it, and 2 of them ended with an empty patch) and added a nudge that
+asks Qwen to retry. Over the 1,266 Qwen item runs, 151 (12%) needed a nudge (255 nudges). They
+resolved 38%, against 33% overall, so with the nudge such a run is not a lost run.
+
 The mechanism analysis (advice uptake, consult replay, the hand labels of 502 answers and 27
 discordant pairs) worked on the same data from the item directories and the ledger, which the
 analysis scripts read directly.
