@@ -7,3 +7,9 @@
   change of plan from the executor's local evidence, `E` empty answer.
 - `discordant.csv`: the 27 pairs that only one arm resolved, by mechanism, read from the
   transcripts, patches and grade logs.
+- `verdicts.csv` (2026-10-20): the advisor's last answer in every H-case-back run of the same
+  three sets. `approve` ("Done"), `conditional` ("Done" if a named check passes), `reject`
+  ("Not done": a gap or a contradiction), `advice` (the last answer is mid-run advice, so no
+  closing review), `none` (no consult). `source`: `rule` (the answer starts with "Done" or
+  "Not done") or `hand`. The label follows Kimi's own framing: "Done, if X" is conditional,
+  "Not done until X" is reject.

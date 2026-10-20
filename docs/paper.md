@@ -1,7 +1,9 @@
 # A Second Opinion Without the Code: A Cloud Advisor for a Local Coding Agent
 
-Draft, 2026-10-18. Every number comes from [results-final.md](results-final.md), which
-`analysis/results.py` generates from the run ledgers.
+Draft, 2026-10-20. Every number comes from [results-final.md](results-final.md), which
+`analysis/results.py` generates from the run ledgers, or from
+[results-followup.md](results-followup.md) (`analysis/followup.py`, exploratory analyses on the
+same logs).
 
 ## Abstract
 
@@ -18,7 +20,9 @@ reviews. On 20 screened holdout tasks (80 pairs), the protocol raised the resolv
 CI −11..+10, p = 1.000). The advisor cost about $0.10 per task. Hand labels of 502 advisor
 answers and 27 discordant pairs show both directions: an advisor check caught a real error in
 7 of 15 wins for the advisor arm, and the advisor chose or endorsed the wrong design in 6 of 12
-wins for the agent alone. The gain on the holdout does not hold on unscreened tasks.
+wins for the agent alone. The advisor's closing approval is a weak verifier: on the test
+split, half of the approved runs failed, and the same approval also predicts the paired
+agent-alone run. The gain on the holdout does not hold on unscreened tasks.
 
 ## 1. Introduction
 
@@ -87,7 +91,12 @@ It carries no source files, diffs, executor reasoning or edits. The advisor answ
 memory for later consults in the same run.
 
 Build and test output can quote source lines (a compiler error quotes the line it rejects).
-So "no source code" means no files or diffs, not zero code tokens.
+So "no source code" means no files or diffs, not zero code tokens. An audit of all 502 briefs
+against the repositories at the base commit measures this. 11% of briefs hold at least one
+verbatim source line of 25 or more characters, at most 5 per brief, and about 1.3% of the text
+the executor wrote is in 40-character windows of the source. These are upper bounds (some
+matches are file names or test summaries). The code that reaches the advisor is single
+statements and declarations in the report, not blocks or files.
 
 ### 3.4 The case protocol
 
@@ -237,6 +246,29 @@ Our reading:
 The two effects nearly cancel on unscreened tasks. On the screened holdout, where A0 often
 fails, checks had more errors to catch.
 
+### 5.1 The closing verdict as a verifier (exploratory)
+
+We labelled the advisor's last answer in each H run: approve ("Done", also "Done if a named
+check passes"), reject ("Not done"), or no closing review (the run ended before it). A rule
+labelled 54 answers and the same coder labelled 109 by hand.
+
+| Run | Approved: H resolved | Not approved: H resolved | Failed H runs approved | Approved: paired A0 resolved | Not approved: paired A0 resolved |
+|---|---|---|---|---|---|
+| Test | 14/28 (50%) | 7/35 (20%) | 14/42 (33%) | 13/28 (46%) | 9/35 (26%) |
+| Holdout | 17/53 (32%) | 6/27 (22%) | 36/57 (63%) | 11/53 (21%) | 4/27 (15%) |
+
+- On the test split an approved run resolves more often than a run without approval (Fisher
+  p = 0.016). But half of the approved runs fail.
+- The approval also predicts the **paired A0 run**, which the advisor never saw (46% vs 26%).
+  So the approval mostly tracks how hard the task is, not whether this patch is right. This
+  agrees with section 5: a blind reviewer judges the report.
+- **A picker** that keeps H's patch when the advisor approved it, and A0's patch otherwise,
+  resolves 23/63 (37%) on the test split (A0 35%, H 33%) and 21/80 (26%) on the holdout
+  (H 29%). It does not help.
+- **The arms fail on different tasks.** On the test split, A0 or H resolves 27 of 63 tasks
+  (43%), 5 more than A0 alone. The advisor's verdict cannot find these 5. A verifier with
+  access to the code could.
+
 ## 6. Cost
 
 | Run | H items | Kimi tokens | Per item | USD | USD per item |
@@ -267,9 +299,9 @@ full agent (A4) used about 0.33M tokens per item on the Python tasks, about 25 t
 - One coder made all labels, and the coder was not blind to the arm.
 - No full-context advisor arm on the test split, so we cannot give the price of privacy as a
   resolve-rate difference. A4 was too expensive.
-- Exposure is lower but not zero: the issue and the build output go to the advisor, and the
-  repositories are public and likely memorised. We did not run a re-identification probe on
-  the briefs.
+- Exposure is lower but not zero: the issue, code fragments in the reports (section 3.3) and
+  the build output go to the advisor, and the repositories are public and likely memorised.
+  We did not run a re-identification probe on the briefs.
 - Multi-SWE-bench tasks are likely in both models' training data.
 
 ## 9. Future work
@@ -286,6 +318,8 @@ full agent (A4) used about 0.33M tokens per item on the Python tasks, about 25 t
 
 - Code, prompts, configs and manifests: this repository. Each run records its config hash.
 - Results: `python analysis/results.py` rebuilds [results-final.md](results-final.md) and the
-  figures from the run ledgers and the hand labels.
+  figures from the run ledgers and the hand labels. `python analysis/followup.py` rebuilds
+  [results-followup.md](results-followup.md). `analysis/exposure.py` (needs the task images)
+  rebuilds its input `analysis/exposure.csv`.
 - Run data: [data.md](data.md) describes the archive (ledgers, patches, grades, transcripts)
   and how to rebuild the results from it with `LSO_RUNS`.

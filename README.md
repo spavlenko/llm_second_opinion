@@ -161,10 +161,10 @@ Progress is tracked in [docs/roadmap.md](docs/roadmap.md).
 - `tasks/manifests/` — frozen task sets
 - `tasks/repos/` — per-repository image recipes for the task pipeline
 - `experiments/` — example experiment YAML files
-- `analysis/` — `results.py` (final tables and figures), `mlflow_summary.py`, hand labels, AtCoder pilot tooling
+- `analysis/` — `results.py` (final tables and figures), `followup.py` and `exposure.py` (follow-up analyses), `mlflow_summary.py`, hand labels, AtCoder pilot tooling
 - `scripts/` — MLflow server, grader calibration, smoke-run checker
 - `docs/` — [spec](docs/spec.md) (source of truth for the design), [paper draft](docs/paper.md),
-  [final results](docs/results-final.md), [interim results](docs/results.md), [data](docs/data.md), [MLflow](docs/mlflow.md),
+  [final results](docs/results-final.md), [follow-up analyses](docs/results-followup.md), [interim results](docs/results.md), [data](docs/data.md), [MLflow](docs/mlflow.md),
   [roadmap](docs/roadmap.md), [lab notes](docs/lab-notes.md),
   [related work](docs/related-work.md), [task pipeline notes](docs/task-pipeline.md)
 

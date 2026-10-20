@@ -278,6 +278,8 @@ The pilot below waits for the go/no-go gate.
 - [x] Results freeze: `analysis/results.py` -> `docs/results-final.md`, `docs/figures/`; hand labels in `analysis/labels/`
 - [x] Paper draft in Markdown (`docs/paper.md`), README status and LinkedIn draft on the final numbers
 - [x] MLflow write-up (`docs/mlflow.md`, numbers from `analysis/mlflow_summary.py`)
+- [x] Follow-up analyses on the logs: closing verdict as a verifier, picker and union, exposure audit (`docs/results-followup.md`)
+- [ ] Optional: equal-time comparison (H against the best of 2 A0 runs on the holdout)
 - [ ] Outputs: paper, public repo (README, one-command repro, secrets audit), MLflow write-up,
       LinkedIn post — all from the same figures
 - [ ] Faster builds: a shared ccache for run-tests and grading (same base sources recompiled
