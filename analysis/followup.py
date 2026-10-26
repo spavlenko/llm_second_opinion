@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from results import ROOT, H, labels, load, pct
+from results import IFACE_TEST, IFACE_V1, ROOT, H, interface_tasks, labels, load, pct
 
 OUT = ROOT / "docs" / "results-followup.md"
 SETS = {"final": "final-offline", "holdout": "holdout-offline", "live": "live-smoke"}
@@ -46,6 +46,40 @@ def frac(k: int, n: int) -> str:
     return f"{k}/{n} ({pct(k / n)})" if n else "-"
 
 
+def split_row(label: str, keys: list, h: dict, a: dict, v: dict) -> str:
+    yes = [k for k in keys if v[k] in APPROVED]
+    no = [k for k in keys if v[k] not in APPROVED]
+    hy, hn = sum(h[k] for k in yes), sum(h[k] for k in no)
+    ay, an = sum(a[k] for k in yes), sum(a[k] for k in no)
+    failed = [k for k in keys if not h[k]]
+    return (
+        f"| {label} | {len({t for t, _ in keys})} "
+        f"| {frac(hy, len(yes))} | {frac(hn, len(no))} "
+        f"| {fisher(hy, len(yes) - hy, hn, len(no) - hn):.3f} "
+        f"| {frac(ay, len(yes))} | {frac(an, len(no))} "
+        f"| {fisher(ay, len(yes) - ay, an, len(no) - an):.3f} "
+        f"| {frac(sum(v[k] in APPROVED for k in failed), len(failed))} |\n"
+    )
+
+
+def pick_row(label: str, keys: list, h: dict, a: dict, v: dict) -> str:
+    pick = sum(h[k] if v[k] in APPROVED else a[k] for k in keys)
+    tasks = sorted({t for t, _ in keys})
+
+    def any_(res: dict, t: str) -> bool:
+        return any(res[k] for k in keys if k[0] == t)
+
+    n = len(keys)
+    return (
+        f"| {label} | {len(tasks)} | {n} | {frac(sum(a[k] for k in keys), n)} "
+        f"| {frac(sum(h[k] for k in keys), n)} | {frac(pick, n)} "
+        f"| {frac(sum(a[k] or h[k] for k in keys), n)} "
+        f"| {sum(any_(a, t) for t in tasks)}/{len(tasks)} "
+        f"| {sum(any_(h, t) for t in tasks)}/{len(tasks)} "
+        f"| {sum(any_(a, t) or any_(h, t) for t in tasks)}/{len(tasks)} |\n"
+    )
+
+
 def main() -> None:
     runs = {s: load(name) for s, name in SETS.items()}
     verdict = {
@@ -56,14 +90,15 @@ def main() -> None:
 
     t_verdict = "| Set | Verdict | H runs | H resolved | Paired A0 resolved |\n|---|---|---|---|---|\n"
     t_split = (
-        "| Set | Approved: H resolved | Not approved: H resolved | Fisher p "
-        "| Failed H runs approved | Approved: paired A0 resolved "
-        "| Not approved: paired A0 resolved |\n|---|---|---|---|---|---|---|\n"
+        "| Set | Tasks | Approved: H resolved | Not approved: H resolved | Fisher p "
+        "| Approved: paired A0 resolved | Not approved: paired A0 resolved | Fisher p "
+        "| Failed H runs approved |\n|---|---|---|---|---|---|---|---|---|\n"
     )
     t_pick = (
-        "| Set | Pairs | A0 | H | Picker | A0 or H (oracle) | Tasks: A0 any | Tasks: H any "
-        "| Tasks: A0 or H |\n|---|---|---|---|---|---|---|---|---|\n"
+        "| Set | Tasks | Pairs | A0 | H | Picker | A0 or H (oracle) | Tasks: A0 any | Tasks: H any "
+        "| Tasks: A0 or H |\n|---|---|---|---|---|---|---|---|---|---|\n"
     )
+    iface = interface_tasks(IFACE_TEST) | interface_tasks(IFACE_V1)
     for s, run in runs.items():
         h, a = run.res[H], run.res["A0"]
         keys = sorted(h.keys() & a.keys())
@@ -75,32 +110,15 @@ def main() -> None:
                     f"| {s} | {label} | {len(ks)} | {frac(sum(h[k] for k in ks), len(ks))} "
                     f"| {frac(sum(a[k] for k in ks), len(ks))} |\n"
                 )
-        yes = [k for k in keys if v[k] in APPROVED]
-        no = [k for k in keys if v[k] not in APPROVED]
-        hy, hn = sum(h[k] for k in yes), sum(h[k] for k in no)
-        failed = [k for k in keys if not h[k]]
-        t_split += (
-            f"| {s} | {frac(hy, len(yes))} | {frac(hn, len(no))} "
-            f"| {fisher(hy, len(yes) - hy, hn, len(no) - hn):.3f} "
-            f"| {frac(sum(v[k] in APPROVED for k in failed), len(failed))} "
-            f"| {frac(sum(a[k] for k in yes), len(yes))} "
-            f"| {frac(sum(a[k] for k in no), len(no))} |\n"
-        )
-        pick = sum(h[k] if v[k] in APPROVED else a[k] for k in keys)
-        tasks = sorted({t for t, _ in keys})
-
-        def any_(res: dict, t: str, keys: list = keys) -> bool:
-            return any(res[k] for k in keys if k[0] == t)
-
-        n = len(keys)
-        t_pick += (
-            f"| {s} | {n} | {frac(sum(a[k] for k in keys), n)} "
-            f"| {frac(sum(h[k] for k in keys), n)} | {frac(pick, n)} "
-            f"| {frac(sum(a[k] or h[k] for k in keys), n)} "
-            f"| {sum(any_(a, t) for t in tasks)}/{len(tasks)} "
-            f"| {sum(any_(h, t) for t in tasks)}/{len(tasks)} "
-            f"| {sum(any_(a, t) or any_(h, t) for t in tasks)}/{len(tasks)} |\n"
-        )
+        subsets = [("all", keys)]
+        if s != "live":  # interface labels exist for the C++ sets only
+            subsets += [
+                ("logic", [k for k in keys if k[0] not in iface]),
+                ("interface", [k for k in keys if k[0] in iface]),
+            ]
+        for part, ks in subsets:
+            t_split += split_row(f"{s}, {part}", ks, h, a, v)
+            t_pick += pick_row(f"{s}, {part}", ks, h, a, v)
 
     exp = list(csv.DictReader((ROOT / "analysis/exposure.csv").open()))
     t_exp = (

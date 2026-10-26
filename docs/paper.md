@@ -262,6 +262,12 @@ labelled 54 answers and the same coder labelled 109 by hand.
 - The approval also predicts the **paired A0 run**, which the advisor never saw (46% vs 26%).
   So the approval mostly tracks how hard the task is, not whether this patch is right. This
   agrees with section 5: a blind reviewer judges the report.
+- **Without the interface tasks** the pattern holds. On the 46 logic tasks of the test split,
+  approved runs resolve 14/21 (67%) and the others 6/25 (24%), and the paired A0 runs split
+  almost as much (62% vs 32%). Half of the wrong approvals on the test split (7 of 14) are on
+  interface tasks, where all 7 approved patches failed: the advisor cannot see that the hidden
+  tests need other names. On the 12 holdout logic tasks the approval does not separate at all
+  (44% vs 50%), and the advisor approved 20 of the 26 failed runs.
 - **A picker** that keeps H's patch when the advisor approved it, and A0's patch otherwise,
   resolves 23/63 (37%) on the test split (A0 35%, H 33%) and 21/80 (26%) on the holdout
   (H 29%). It does not help.

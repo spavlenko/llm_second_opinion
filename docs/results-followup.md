@@ -29,11 +29,15 @@ its Fisher p is optimistic.
 | live | No closing review (last answer is mid-run advice) | 3 | 0/3 (0%) | 0/3 (0%) |
 | live | No consult | 1 | 0/1 (0%) | 0/1 (0%) |
 
-| Set | Approved: H resolved | Not approved: H resolved | Fisher p | Failed H runs approved | Approved: paired A0 resolved | Not approved: paired A0 resolved |
-|---|---|---|---|---|---|---|
-| final | 14/28 (50%) | 7/35 (20%) | 0.016 | 14/42 (33%) | 13/28 (46%) | 9/35 (26%) |
-| holdout | 17/53 (32%) | 6/27 (22%) | 0.439 | 36/57 (63%) | 11/53 (21%) | 4/27 (15%) |
-| live | 0/11 (0%) | 0/9 (0%) | 1.000 | 11/20 (55%) | 4/11 (36%) | 0/9 (0%) |
+| Set | Tasks | Approved: H resolved | Not approved: H resolved | Fisher p | Approved: paired A0 resolved | Not approved: paired A0 resolved | Fisher p | Failed H runs approved |
+|---|---|---|---|---|---|---|---|---|
+| final, all | 63 | 14/28 (50%) | 7/35 (20%) | 0.016 | 13/28 (46%) | 9/35 (26%) | 0.113 | 14/42 (33%) |
+| final, logic | 46 | 14/21 (67%) | 6/25 (24%) | 0.007 | 13/21 (62%) | 8/25 (32%) | 0.074 | 7/26 (27%) |
+| final, interface | 17 | 0/7 (0%) | 1/10 (10%) | 1.000 | 0/7 (0%) | 1/10 (10%) | 1.000 | 7/16 (44%) |
+| holdout, all | 20 | 17/53 (32%) | 6/27 (22%) | 0.439 | 11/53 (21%) | 4/27 (15%) | 0.763 | 36/57 (63%) |
+| holdout, logic | 12 | 16/36 (44%) | 6/12 (50%) | 0.751 | 11/36 (31%) | 3/12 (25%) | 1.000 | 20/26 (77%) |
+| holdout, interface | 8 | 1/17 (6%) | 0/15 (0%) | 1.000 | 0/17 (0%) | 1/15 (7%) | 0.469 | 16/31 (52%) |
+| live, all | 10 | 0/11 (0%) | 0/9 (0%) | 1.000 | 4/11 (36%) | 0/9 (0%) | 0.094 | 11/20 (55%) |
 
 ## Picker and union
 
@@ -41,11 +45,15 @@ Picker: H's patch if Kimi approved it, otherwise A0's patch from the same (task,
 only what a user sees at the end of both runs. "A0 or H" is the oracle: a pair counts if either
 run resolved it.
 
-| Set | Pairs | A0 | H | Picker | A0 or H (oracle) | Tasks: A0 any | Tasks: H any | Tasks: A0 or H |
-|---|---|---|---|---|---|---|---|---|
-| final | 63 | 22/63 (35%) | 21/63 (33%) | 23/63 (37%) | 27/63 (43%) | 22/63 | 21/63 | 27/63 |
-| holdout | 80 | 15/80 (19%) | 23/80 (29%) | 21/80 (26%) | 25/80 (31%) | 7/20 | 10/20 | 11/20 |
-| live | 20 | 4/20 (20%) | 0/20 (0%) | 0/20 (0%) | 4/20 (20%) | 2/10 | 0/10 | 2/10 |
+| Set | Tasks | Pairs | A0 | H | Picker | A0 or H (oracle) | Tasks: A0 any | Tasks: H any | Tasks: A0 or H |
+|---|---|---|---|---|---|---|---|---|---|
+| final, all | 63 | 63 | 22/63 (35%) | 21/63 (33%) | 23/63 (37%) | 27/63 (43%) | 22/63 | 21/63 | 27/63 |
+| final, logic | 46 | 46 | 21/46 (46%) | 20/46 (43%) | 22/46 (48%) | 25/46 (54%) | 21/46 | 20/46 | 25/46 |
+| final, interface | 17 | 17 | 1/17 (6%) | 1/17 (6%) | 1/17 (6%) | 2/17 (12%) | 1/17 | 1/17 | 2/17 |
+| holdout, all | 20 | 80 | 15/80 (19%) | 23/80 (29%) | 21/80 (26%) | 25/80 (31%) | 7/20 | 10/20 | 11/20 |
+| holdout, logic | 12 | 48 | 14/48 (29%) | 22/48 (46%) | 19/48 (40%) | 23/48 (48%) | 6/12 | 9/12 | 9/12 |
+| holdout, interface | 8 | 32 | 1/32 (3%) | 1/32 (3%) | 2/32 (6%) | 2/32 (6%) | 1/8 | 1/8 | 2/8 |
+| live, all | 10 | 20 | 4/20 (20%) | 0/20 (0%) | 0/20 (0%) | 4/20 (20%) | 2/10 | 0/10 | 2/10 |
 
 ## Exposure audit: source text in the briefs
 
