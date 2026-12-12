@@ -487,6 +487,8 @@ class Runner:
                 result = adapter.run(box, item.task, config, self.exp.limits, env)
             finally:
                 self._copy_artifacts(box, adapter, config.events_path, out)
+            if item.task.grade_in_place:
+                self._grade_in_place(box, item.task, out)
         if meter:
             meter.close()  # raises if a call had no usage: the item must not count as done
             usage = summarize_usage(read_usage(meter.usage_path))
@@ -514,6 +516,40 @@ class Runner:
                 (out / name).write_text(content)
         if not (out / "events.jsonl").exists():
             (out / "events.jsonl").write_text("")
+
+    def _grade_in_place(self, box: Container, task: Task, out: Path) -> Grade:
+        """Grade a Terminal-Bench style task inside the agent's finished container before it is
+        removed: copy hidden `test_dir` to /tests, execute `eval_command`, write grade files."""
+        started = time.time()
+        timeout = self.exp.execution.grade_minutes * 60
+        if task.test_dir:
+            src = Path(task.test_dir)
+            if not src.is_absolute():
+                src = (self.exp.tasks.parent / src).resolve()
+            if not src.is_dir():
+                raise RuntimeError(f"test_dir not found: {src}")
+            box.exec("mkdir -p /tests /logs/verifier")
+            for p in sorted(src.rglob("*")):
+                if p.is_file():
+                    rel = p.relative_to(src).as_posix()
+                    box.write(f"/tests/{rel}", p.read_bytes())
+            box.exec("chmod -R a+rX /tests && ([ -f /tests/test.sh ] && chmod +x /tests/test.sh || true)")
+        done = box.exec(task.eval_command, workdir=task.workdir, timeout_s=timeout)
+        duration = round(time.time() - started, 3)
+        reward = (box.read("/logs/verifier/reward.txt") or "").strip()
+        if done.timed_out:
+            graded = Grade("timeout", False, log=done.output, duration_s=duration)
+        elif reward in ("1", "1.0") or (not reward and done.exit_code == 0):
+            graded = Grade("resolved", True, log=done.output, duration_s=duration)
+        else:
+            graded = Grade("tests_failed", False, log=done.output, duration_s=duration)
+        (out / "grade.log").write_text(graded.log)
+        (out / "grade.json").write_text(json.dumps(graded.record(), indent=2))
+        grading = {"commit": git_state()["commit"], "host": socket.gethostname()}
+        self._write_item_json(
+            out, {"grade_started": started, "grade_ended": time.time(), "grading": grading}
+        )
+        return graded
 
     def _grade_phase(self, item: WorkItem, out: Path) -> Grade:
         """Grade the saved patch in a fresh container, unless grade.json says it was."""

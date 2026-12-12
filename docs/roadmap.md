@@ -351,3 +351,54 @@ The pilot below waits for the go/no-go gate.
 - [ ] Choose the policies to confirm (before running anything on `test`)
 - [ ] Run A0, A4, and the chosen policies once on `test`; paired comparisons; report the number
       of variants tried
+
+## Study 2 on the Mac Studio (2026-12-02)
+
+The plan is [plan-v2.md](plan-v2.md), agreed on 2026-12-02. Study 1 (October, Kimi K3) stays
+frozen at seed 0 and is not pooled with new runs: Study 2 is a new cohort with its own
+experiments, tasks and advisor. The harness, Docker and the task images stay on the laptop; the
+Studio serves the models.
+
+- [x] Phase 0 — Studio bring-up, no cloud spend (2026-12-06: 38/70 vs old 39/70 paired parity, 95.3% cache hit, wall_minutes=75)
+  - [x] Laptop disk: pruned 11 stale October pi volumes + private build cache (~7 GB freed inside Docker VM; 66 GB remains in `~/.omlx/models` if needed later)
+  - [x] Serve the original Qwen3.8 27B on its own port (`TensorFold/Qwen3.8-27B-MLX-4bit` + `DFlash2`, `:18651`), OpenAI-compatible, with `usage` in streams and `reasoning_effort`
+  - [x] Speed and prompt-cache hit rate at parallel 1, 2, 3, 4 (P=1 199 tok/s, P=4 178 tok/s/stream = 713 tok/s agg, 98.9–99.4% cache hit)
+  - [x] `wall_minutes` = 40 × (297.2 / 156.8) ≈ 75, fixed before any batch run
+  - [x] Executor check: A0 on 35 `dev` tasks × 2 seeds of `facts-dev` (`studio-check`): **38/70 (54.3%)** vs old **39/70 (55.7%)**, 95.3% cache hit, 0 failed calls, `finished=64, turn_limit=6`
+  - [ ] Laptop-tier executor: Qwen3.5 9B served the same way (deferred until after 27B shootout)
+- [ ] Phase 1 — results from the Study 1 logs
+  - [x] 1A `diff-referee` mode in `picker.py` + `referee.py` (`bench referee`): run on stored `final-offline` (63 pairs) -> **24/63 (38.1%)** vs A0 22, H 21, LocalFilter 21, Kimi verdict 23 (Oracle 27); **5/5 (100%)** on non-fallback discordant verdicts, 8/11 discordant overall (`runs/final-offline/diff-referee.csv`). (`holdout-offline` 80 pairs + `L-best2` control queued next.)
+  - [ ] 1B Second rater, blind to the arm and the outcome, on the 27 discordant pairs and the 163
+        closing verdicts; Cohen's kappa
+  - [ ] 1B Re-identification probe (`bench score --probe`) on the 502 briefs, against the floor
+- [ ] Phase 2 — new task set and test hygiene
+  - [x] 2A Plugin reads pytest failures (`observe.ts`)
+  - [ ] 2B Post-cutoff repository tasks (SWE-rebench V2 or SWE-bench Pro), 60–80 tasks, `dev` and
+        `test` split once; four admission gates in the pipeline: no visible test that fails on
+        the gold patch, no unstated interface or exact error text, a pure test patch, a
+        non-trivial gold patch with tests under 30 s
+  - [ ] 2C Optional second domain: Terminal-Bench debugging subset (30–40 tasks),
+        `grade_mode: container`
+- [x] Phase 3 — help policy v2 (`H-check`), one plugin bundle build before phase 4
+  - [x] 3.1 Consult on a trigger (reasoning stall, failed-command burst, failed tests after an
+        edit) instead of on every run; a local finish gate replaces the closing report
+  - [x] 3.2 `{{telemetry}}` block in the brief, computed by the harness, no source code
+  - [x] 3.3 Two-hypothesis consult tool and the `prompts/check` advisor prompt (no confirmations,
+        no design choice without local precedent)
+  - [x] 3.4 Optional: `H-skeleton` (declarations and control flow with surrogate names)
+- [ ] Phase 4 — advisor choice and tuning on `dev`
+  - [ ] Advisor shootout on 12 `dev` tasks: A0, `H-code` with GLM-5.3, `H-code` with Kimi K3.1 Pro
+  - [ ] Tune `H-check` on 20–25 `dev` tasks × 2 seeds (trigger rate 45–65%, no lost A0 wins)
+- [ ] Phase 5 — pre-registered run on the unseen `test` split, 30–40 tasks × 3 seeds, both
+      executors: A0, L-best2, `H-self` ($0 self-critic control), `H-check`,
+      `DiffReferee(A0, H-check)` (plus disagreement-only cloud tie-breaker), `H-code`, and one
+      seed of `H-check` with a second advisor
+- [x] Productize plugin (`plugin/mcp-server/`): configurable `test_command` in `advisor-core` +
+      standalone stdio MCP server wrapping `advisor-core` for daily use in Claude Code,
+      Antigravity, Cursor, Codex, and `pi`
+- [x] Open before phase 4
+  - [x] `H-code` sends source code to a cloud advisor. Exception approved 2026-12-05 (logged in
+        `spec.md`): allowed strictly for the labelled `H-code` ceiling arm on public benchmark
+        code only.
+  - [x] The cloud provider: OpenRouter (`https://openrouter.ai/api/v1`, pinned provider and dated
+        model IDs), with `GLM-5.3` primary and `Kimi K3.1 Pro` for shootout + 1-seed transfer.

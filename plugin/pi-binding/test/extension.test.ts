@@ -295,4 +295,120 @@ describe("pi extension", () => {
     expect(taskText(PROMPT)).toBe("`parse_value()` crashes on empty input.");
     expect(taskText("  plain prompt ")).toBe("plain prompt");
   });
+
+  it("H-check: risk_gate arms on reasoning stall, consult disarms it, and local_finish_gate allows clean stop", async () => {
+    const { url, bodies } = await advisor(["1. None\n2. Check empty input.\n3. Probe null & whitespace."]);
+    const dir = mkdtempSync(join(tmpdir(), "pi-ext-"));
+    const env = writeConfig(dir, url, ["consult"], true, {
+      risk_gate: true,
+      reasoning_stall_tokens: 1000,
+      no_edit_stall_turns: 15,
+      friction_window: 8,
+      friction_failures: 3,
+      post_edit_test_failures: 2,
+      local_finish_gate: true,
+      require_two_hypotheses: true,
+      reserve_for_end: 0,
+    });
+    const { pi, tools, fire } = fakePi();
+    advisorExtension(pi, env);
+    await fire("before_agent_start", { prompt: PROMPT, systemPromptOptions: { appendSystemPrompt: "" } });
+    await fire("turn_start", { turnIndex: 0 });
+    // Trigger reasoning stall via usage.reasoningTokens
+    await fire("turn_end", {
+      message: { stopReason: "toolUse", content: [{ type: "text", text: "checking" }], usage: { reasoningTokens: 1500 } },
+      toolResults: [{}],
+    });
+    const blocked = await fire("tool_call", { toolName: "read", input: { path: "a.py" } });
+    expect(blocked).toMatchObject({ block: true });
+    expect(blocked.reason).toContain("reasoning stall");
+
+    // Consult with two hypotheses disarms risk_gate
+    const res = await tools[0].execute(
+      "c1",
+      {
+        question: "Which branch breaks empty input?",
+        hypothesis_a: "Parser returns null pointer on empty string input",
+        hypothesis_b: "Lexer loops forever when buffer length is zero",
+        local_precedent: "3 of 4 sibling parsers return empty",
+      },
+      undefined,
+    );
+    expect(res.content[0].text).toContain("Check empty input");
+    expect(bodies).toHaveLength(1);
+    expect(await fire("tool_call", { toolName: "read", input: { path: "a.py" } })).toBeUndefined();
+
+    // Red -> edit -> stop without tests -> local_finish_gate blocks
+    await fire("tool_result", { toolName: "bash", input: { command: "pytest" }, content: [{ type: "text", text: "FAILED" }], isError: true });
+    await fire("tool_result", { toolName: "edit", input: { path: "a.py", oldText: "x", newText: "y" }, content: [{ type: "text", text: "ok" }], isError: false });
+    const stopBlocked = await fire("turn_end", { message: { stopReason: "stop", content: [{ type: "text", text: "Done." }] }, toolResults: [] });
+    expect(stopBlocked).toMatchObject({ continue: true });
+    expect(stopBlocked.entries[0].content).toContain("Finish check blocked");
+
+    // Run /opt/lso/run-tests passing -> clean $0 stop allowed
+    await fire("tool_result", { toolName: "bash", input: { command: "/opt/lso/run-tests" }, content: [{ type: "text", text: "=== 5 passed in 0.1s ===" }], isError: false });
+    const stopClean = await fire("turn_end", { message: { stopReason: "stop", content: [{ type: "text", text: "All tests pass." }] }, toolResults: [] });
+    expect(stopClean).toBeUndefined();
+  });
+
+  it("tracks bash disk edits in LSO_GRADE_IN_PLACE mode and ignores thinking-echo stalls on turn_end", async () => {
+    const { url, bodies } = await advisor(["1. None\n2. Run check.\n3. Probes."]);
+    const dir = mkdtempSync(join(tmpdir(), "pi-ext-inplace-"));
+    const workdir = mkdtempSync(join(tmpdir(), "pi-work-"));
+    const baseEnv = writeConfig(dir, url, ["consult", "before_done"], true, {
+      local_finish_gate: false,
+      reserve_for_end: 0,
+    });
+    // Use a brief template that renders {{telemetry}}
+    const cfg = JSON.parse(readFileSync(baseEnv.LSO_ADVISOR_CONFIG, "utf8"));
+    cfg.prompts.texts.brief = "TELEM:\n{{telemetry}}\nQ: {{question}}";
+    writeFileSync(baseEnv.LSO_ADVISOR_CONFIG, JSON.stringify(cfg));
+
+    const env = { ...baseEnv, LSO_WORKSPACE_DIR: workdir, LSO_GRADE_IN_PLACE: "1" };
+    const { pi, tools, fire } = fakePi();
+    advisorExtension(pi, env);
+    await fire("before_agent_start", { prompt: PROMPT, systemPromptOptions: { appendSystemPrompt: "" } });
+    await fire("turn_start", { turnIndex: 0 });
+
+    // Simulate bash writing a 3-line file into workdir
+    writeFileSync(join(workdir, "out.py"), "a = 1\nb = 2\nprint(a + b)\n");
+    await fire("tool_result", {
+      toolName: "bash",
+      input: { command: "cat > out.py" },
+      content: [{ type: "text", text: "" }],
+      isError: false,
+    });
+
+    // Simulate bash running out.py cleanly without modifying files
+    await fire("tool_result", {
+      toolName: "bash",
+      input: { command: "python3 out.py" },
+      content: [{ type: "text", text: "3" }],
+      isError: false,
+    });
+
+    // TensorFold loop_guard thinking-echo stall (`thinking === text`, >=2000 chars, stopReason="stop")
+    // must NOT be treated as a stopping turn (no before_done consult fired).
+    const mono = "still deriving intermediate step ".repeat(80);
+    const stallEnd = await fire("turn_end", {
+      message: {
+        stopReason: "stop",
+        content: [
+          { type: "thinking", thinking: mono },
+          { type: "text", text: mono },
+        ],
+      },
+      toolResults: [],
+    });
+    expect(stallEnd).toBeUndefined();
+    expect(bodies).toHaveLength(0);
+
+    // Explicit consult shows accurate disk diff + LOCAL_CMD_OK telemetry
+    await tools[0].execute("c1", { question: "Is sum valid?" }, undefined);
+    expect(bodies).toHaveLength(1);
+    const sentBrief = bodies[0].messages[1].content as string;
+    expect(sentBrief).toContain("Diff footprint: 1 file(s) edited (+3 / -0 lines)");
+    expect(sentBrief).toContain("Latest post-edit check: LOCAL_CMD_OK");
+    expect(sentBrief).not.toContain("Repro Red->Green:");
+  });
 });

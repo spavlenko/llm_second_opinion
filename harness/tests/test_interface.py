@@ -8,6 +8,7 @@ from llm_second_opinion.pipeline.interface import (
     candidates,
     lookup_command,
     new_names,
+    new_string_literals,
     qualified,
     recalled,
 )
@@ -138,3 +139,27 @@ def test_give_interface_writes_the_noted_tasks(tmp_path):
     given = Manifest.from_yaml(out)
     assert given.version == "v1-iface"
     assert [(t.id, t.interface) for t in given.tasks] == [("t", "class Hasher;\n")]
+
+
+def test_unstated_error_prose_string_literals_flagged():
+    gold = (
+        "diff --git a/src/p.py b/src/p.py\n--- a/src/p.py\n+++ b/src/p.py\n@@ -1 +1,2 @@\n"
+        '+raise ValueError("unexpected token with strict mode")\n'
+        '+raise ValueError("stated error message")\n'
+    )
+    tests = (
+        "diff --git a/tests/test_p.py b/tests/test_p.py\n--- a/tests/test_p.py\n+++ b/tests/test_p.py\n@@ -1 +1,2 @@\n"
+        '+assert "unexpected token with strict mode" in str(err)\n'
+        '+assert "stated error message" in str(err)\n'
+    )
+    t = Task(
+        id="t",
+        image="i",
+        eval_command="run",
+        gold_patch=gold,
+        test_patch=tests,
+        problem_statement='Should raise "stated error message" when invalid.',
+    )
+    assert new_string_literals(t) == ["unexpected token with strict mode"]
+    got = new_names(t, lambda cmd: "STR:unexpected token with strict mode\n", include_strings=True)
+    assert "STR:unexpected token with strict mode" in got

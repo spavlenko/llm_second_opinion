@@ -327,14 +327,14 @@ export class Redactor {
 
   /** Every non-keyword name in a code excerpt; string literals and comments are kept as
    * their shape only. */
-  code(text: string): string {
+  code(text: string, extraKeywords?: ReadonlySet<string>): string {
     return text.replace(CODE_TOKEN, (tok, offset: number, all: string) => {
       if (/^\d/.test(tok)) return tok;
       if (tok.startsWith('"')) return tok.length > 2 ? '"…"' : tok;
       if (tok.startsWith("'")) return tok;
       if (tok.startsWith("//")) return "// …";
       if (tok.startsWith("<")) return `<${this.replace(tok.slice(1, -1), "file")}>`;
-      if (KEYWORDS.has(tok) || tok.length <= 1 || isStdQualified(all, offset)) return tok;
+      if (KEYWORDS.has(tok) || extraKeywords?.has(tok) || tok.length <= 1 || isStdQualified(all, offset)) return tok;
       const next = all.slice(offset + tok.length).match(/^\s*(\(|::)/)?.[1];
       const role: Role =
         next === "::" ? "namespace" : next === "(" ? "function" : /^[A-Z][A-Z0-9_]+$/.test(tok) ? "macro" : /^[A-Z]/.test(tok) ? "type" : "variable";
@@ -375,4 +375,68 @@ export function stripCodeBlocks(text: string, marker = "[code omitted]"): string
  * name is kept (as a name), so prose redaction can turn it into a placeholder. */
 export function stripInlineCode(text: string, marker = "[code]"): string {
   return text.replace(/`([^`\n]+)`/g, (_, inner: string) => (/^[\w:~.\/-]+(\(\))?$/.test(inner.trim()) ? inner.trim() : marker));
+}
+
+// Structural headers kept in L1.5 `SKELETON` mode (declarations and control flow across C++, Python, Go).
+const SKELETON_LINE =
+  /^\s*(?:(?:public|private|protected|export|static|inline|virtual|constexpr|consteval|explicit|async|template\s*<[^>]*>)\s+)*(?:class|struct|enum|union|namespace|interface|type|def|func|if|elif|else|for|while|switch|case|default|try|except|catch|finally|match|return|throw|raise|defer)\b|^\s*(?:[\w:*&<>[\],\s]+\s+)?[A-Za-z_~]\w*\s*\([^;]*\)\s*(?:const\b\s*)?(?:noexcept\b\s*)?(?:->\s*[^;{]+)?(?:\{|\s*$)/;
+const SKELETON_EXTRA_KEYWORDS = new Set([
+  "def",
+  "async",
+  "await",
+  "elif",
+  "except",
+  "finally",
+  "raise",
+  "match",
+  "None",
+  "True",
+  "False",
+  "self",
+  "cls",
+  "pass",
+  "func",
+  "interface",
+  "type",
+  "defer",
+  "range",
+  "in",
+  "is",
+  "as",
+  "with",
+  "yield",
+  "from",
+  "import",
+]);
+
+/** L1.5 structural skeleton: keeps only declarations and control-flow headers with statement
+ * bodies elided and all non-keyword identifiers mapped through `r` (placeholders or surrogates). */
+export function extractSkeleton(code: string, r: Redactor, maxLines = 40): string {
+  const out: string[] = [];
+  let elided = false;
+  for (const raw of code.split("\n")) {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("#") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
+      continue;
+    }
+    if (trimmed === "}" || trimmed === "};") {
+      if (out.length < maxLines) out.push(raw.replace(/\S.*$/, trimmed));
+      elided = false;
+      continue;
+    }
+    if (SKELETON_LINE.test(raw)) {
+      if (out.length >= maxLines) break;
+      const indent = raw.match(/^\s*/)?.[0] ?? "";
+      // Strip inline bodies after `{ ... }` on single-line headers; preserve structural keywords.
+      const header = trimmed.replace(/\{[^}]+\}/g, "{ ... }");
+      const redacted = r.code(header, SKELETON_EXTRA_KEYWORDS);
+      out.push(`${indent}${redacted}`);
+      elided = false;
+    } else if (!elided && out.length > 0 && out.length < maxLines) {
+      const indent = raw.match(/^\s*/)?.[0] ?? "";
+      out.push(`${indent}...`);
+      elided = true;
+    }
+  }
+  return out.join("\n");
 }

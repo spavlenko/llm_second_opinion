@@ -1,0 +1,68 @@
+# Strictly matched H-self ($0 self-critic control) for swebench-pro-dev.yaml:
+# Identical manifest, limits (60m / 120 turns), triggers (no_edit_stall_turns=25),
+# max_consults=6, and max_answer_tokens=16000 — ONLY advisor model differs (local vs GLM-5.3).
+name: swebench-pro-dev-self
+tasks: ../tasks/manifests/swebench-pro-ansible-v1.yaml
+split: dev
+seeds: 1
+limits: {wall_minutes: 60, max_turns: 120}
+execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 15}
+
+models:
+  local:
+    base_url: "${LOCAL_MODEL_URL:-http://192.168.7.101:18651/v1}"
+    model: qwen3.8-27b
+    reasoning_effort: medium
+    temperature: 0.6
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+  advisor:
+    base_url: "${LOCAL_MODEL_URL:-http://192.168.7.101:18651/v1}"
+    model: qwen3.8-27b
+    reasoning_effort: high
+    temperature: 0.6
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+
+prices:
+  local: {input_per_mtok: 0, output_per_mtok: 0}
+  advisor: {input_per_mtok: 0, output_per_mtok: 0}
+
+agents:
+  pi:
+    adapter: pi
+    version: "0.99.1"
+    options:
+      context_window: 140000
+      max_output_tokens: 60000
+      thinking_level_map:
+        {"off": none, minimal: low, low: low, medium: medium, high: xhigh, xhigh: xhigh, max: xhigh}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+
+prompts:
+  check: ../prompts/check
+
+arms:
+  - name: H-self
+    agent: pi
+    executor: local
+    advisor:
+      level: L1
+      prompts: check
+      interventions: [consult]
+      risk_gate: true
+      reasoning_stall_tokens: 12000
+      no_edit_stall_turns: 25
+      friction_window: 8
+      friction_failures: 3
+      post_edit_test_failures: 2
+      local_finish_gate: true
+      require_two_hypotheses: true
+      surrogates: true
+      memory: true
+      max_consults: 6
+      max_answer_tokens: 16000
+      reserve_for_end: 0
+      field_target_words: 100
+      answer_target_words: 250
+      rules: {min_own_actions: 1, tool_cooldown_turns: 2, require_hypothesis: true, max_advice_code_lines: 5}

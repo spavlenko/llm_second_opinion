@@ -1,0 +1,3 @@
+# ScaleAI/SWE-bench_Pro recipe for ansible/ansible (Python unit tests).
+url: https://github.com/ansible/ansible.git
+parser: pytest

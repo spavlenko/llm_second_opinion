@@ -1,6 +1,7 @@
 packages:
   - advisor-core
   - pi-binding
+  - mcp-server
 allowBuilds:
   '@google/genai': false
   esbuild: true

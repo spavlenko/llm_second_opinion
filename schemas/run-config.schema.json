@@ -110,6 +110,51 @@
           "description": "From turn 30, when 4 of the executor's last 10 tool calls since its last report failed, its next tool calls are refused until it reports with the consult tool (at most 3 refusals, twice a run, while a consult is left beyond the closing report's).",
           "type": "boolean"
         },
+        "risk_gate": {
+          "default": false,
+          "description": "Risk-gated escalation (H-check): let the executor work solo until a reasoning/search stall or execution friction trigger fires, then gate on `consult`.",
+          "type": "boolean"
+        },
+        "reasoning_stall_tokens": {
+          "default": 12000,
+          "description": "Single-turn reasoning tokens above which `risk_gate` fires (0: off).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "no_edit_stall_turns": {
+          "default": 15,
+          "description": "Turns without an edit above which `risk_gate` fires (0: off).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "friction_window": {
+          "default": 8,
+          "description": "Rolling window of recent tool calls checked for `friction_failures`.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "friction_failures": {
+          "default": 3,
+          "description": "Failed tool calls in the last `friction_window` calls that arm `risk_gate` (0: off).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "post_edit_test_failures": {
+          "default": 2,
+          "description": "Consecutive failed `/opt/lso/run-tests` runs after an edit that arm `risk_gate` (0: off).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "local_finish_gate": {
+          "default": false,
+          "description": "Hard local finish gate: when the executor tries to stop, block unless post-edit tests ran cleanly (no build/test failures) and a repro/test transitioned Red->Green.",
+          "type": "boolean"
+        },
+        "require_two_hypotheses": {
+          "default": false,
+          "description": "Require `hypothesis_a`, `hypothesis_b`, and `local_precedent` in `consult` tool calls.",
+          "type": "boolean"
+        },
         "surrogates": {
           "default": false,
           "description": "Below L3, redacted names become plausible fake names instead of `<role_N>` placeholders.",
@@ -159,6 +204,14 @@
         "experiment_report",
         "come_back_turns",
         "stuck_report",
+        "risk_gate",
+        "reasoning_stall_tokens",
+        "no_edit_stall_turns",
+        "friction_window",
+        "friction_failures",
+        "post_edit_test_failures",
+        "local_finish_gate",
+        "require_two_hypotheses",
         "surrogates",
         "rules",
         "cooldown_turns",

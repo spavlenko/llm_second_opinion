@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -129,19 +130,94 @@ def groups(exp_dir: Path, rows: list[dict[str, Any]], group: int) -> list[Group]
     return out
 
 
+REFEREE_DIR = "diff-referee"  # runs/<experiment>/diff-referee/<task>-s<s>.json
+_PICK_RE = re.compile(r"^\s*[*`]*PICK\s*:\s*([AB])\b[*`]*\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+def diff_referee_candidates(g: Group) -> list[Visible]:
+    """Top usable, non-identical candidates tied on build status and broken visible tests,
+    in a deterministic shuffled order (to prevent A/B position bias). Returns <2 when the
+    fast local filter already settles the pick."""
+    usable = [v for v in g.visible if v.usable() and not v.check["build_failed"]]
+    if len(usable) < 2:
+        return usable
+    best_broken = min(v.broken(g.base) for v in usable)
+    tied = [v for v in usable if v.broken(g.base) == best_broken]
+    by_patch: dict[str, list[Visible]] = {}
+    for v in tied:
+        by_patch.setdefault(re.sub(r"\s+", "", g.patches[v.seed]), []).append(v)
+    unique = [pick_local(same, g.base) for same in by_patch.values()]
+    unique.sort(key=lambda v: v.seed)
+    random.Random(f"referee/{g.task}/{g.s}").shuffle(unique)
+    return unique[:2]
+
+
+def build_referee_prompt(
+    issue: str,
+    patch_a: str,
+    patch_b: str,
+    cloud_probe: str | None = None,
+) -> str:
+    """Prompt for a local offline DiffReferee container (max 12 turns) comparing Patch A vs B."""
+    probe_block = (
+        f"\nSuggested discriminating test idea to verify locally:\n{cloud_probe.strip()}\n"
+        if cloud_probe and cloud_probe.strip()
+        else ""
+    )
+    return (
+        "You are a local differential-test referee comparing two candidate patches for the issue below.\n"
+        "Both patches are in `/tmp/patch_a.diff` and `/tmp/patch_b.diff` (and shown below).\n\n"
+        f"<issue>\n{issue.strip()}\n</issue>\n\n"
+        f"<patch_a>\n{patch_a.strip()}\n</patch_a>\n\n"
+        f"<patch_b>\n{patch_b.strip()}\n</patch_b>\n"
+        f"{probe_block}\n"
+        "Instructions (budget: 24 turns max — stay fast and ALWAYS conclude with PICK: A or PICK: B):\n"
+        "1. Read only the relevant code around where Patch A and Patch B differ semantically.\n"
+        "2. Do NOT run the full slow test suite unless necessary; compile and run a tiny standalone\n"
+        "   repro program (or single targeted test) on an input where Patch A and Patch B behave\n"
+        "   differently (`git apply /tmp/patch_a.diff`, test, `git checkout -- .`, `git apply /tmp/patch_b.diff`, test).\n"
+        "3. Do NOT write a new patch yourself. By turn 20 at the latest, decide which patch better\n"
+        "   matches `<issue>` and end your final message with a single line:\n"
+        "   `PICK: A` or `PICK: B`.\n"
+    )
+
+
+def build_tiebreaker_prompt(issue_summary: str, summary_a: str, summary_b: str) -> str:
+    """Disagreement-only cloud tie-breaker prompt (~$0.005/call): asks only for one concrete
+    discriminating input/test separating Patch A from Patch B (never called when patches agree)."""
+    return (
+        "Two candidate fixes for the issue below both pass existing tests, but differ.\n"
+        "Do NOT pick a winner by guessing. Propose ONE concrete minimal input or edge-case test\n"
+        "where Approach A and Approach B would produce different observable behaviour, and state\n"
+        "what the correct output should be under the issue.\n\n"
+        f"Issue:\n{issue_summary.strip()}\n\n"
+        f"Approach A:\n{summary_a.strip()}\n\n"
+        f"Approach B:\n{summary_b.strip()}\n"
+    )
+
+
+def parse_referee_pick(text: str) -> str | None:
+    """Return 'A' or 'B' from the last `PICK: A|B` line in referee output, else None."""
+    matches = _PICK_RE.findall(text or "")
+    return matches[-1].upper() if matches else None
+
+
 def compose(
     exp_dir: Path,
     rows: list[dict[str, Any]],
     group: int,
     reviews: dict[tuple[str, int], dict[str, Any]] | None = None,
+    referees: dict[tuple[str, int], dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """One row per complete group (`groups`): each rule's pick scored by its grade, the oracle
     (any candidate resolves) and the mean (a random pick's expected score). With `reviews`
     (by (task, s): a record with `pick_seed` and `consulted`), the review consult's pick too;
-    groups without a record are left out then."""
+    with `referees` (same shape), the local DiffReferee pick too."""
     out = []
     for g in groups(exp_dir, rows, group):
         if reviews is not None and (g.task, g.s) not in reviews:
+            continue
+        if referees is not None and (g.task, g.s) not in referees:
             continue
         row: dict[str, Any] = {
             "task": g.task,
@@ -159,5 +235,10 @@ def compose(
             row["review"] = int(g.resolved[rec["pick_seed"]])
             row["review seed"] = rec["pick_seed"]
             row["review consulted"] = int(rec["consulted"])
+        if referees is not None:
+            rec = referees[(g.task, g.s)]
+            row["diff_referee"] = int(g.resolved[rec["pick_seed"]])
+            row["diff_referee seed"] = rec["pick_seed"]
+            row["diff_referee consulted"] = int(rec["consulted"])
         out.append(row)
     return out

@@ -1,0 +1,94 @@
+# Study 2 Post-Cutoff 2026 Python Benchmark (dev split: 13 Jan-Mar 2026 hygiene-clean tasks)
+# Executor: local Qwen3.8-27B on Mac Studio
+# Advisor: z-ai/glm-5.3 via OpenRouter ($0.07/M in, $1.40/M out)
+# Usage:
+#   LOCAL_MODEL_URL=http://192.168.7.101:18651/v1 bench run experiments/py2026-dev.yaml --arm A0
+#   LOCAL_MODEL_URL=http://192.168.7.101:18651/v1 bench run experiments/py2026-dev.yaml --arm H-check
+name: py2026-dev
+tasks: ../tasks/manifests/rebench-2026-py-v1.yaml
+split: dev
+seeds: 1
+limits: {wall_minutes: 45, max_turns: 80}
+execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 15}
+
+models:
+  local:
+    base_url: "${LOCAL_MODEL_URL:-http://192.168.7.101:18651/v1}"
+    model: qwen3.8-27b
+    reasoning_effort: medium
+    temperature: 0.6
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+  advisor:
+    base_url: "${ADVISOR_URL:-https://openrouter.ai/api/v1}"
+    model: z-ai/glm-5.3
+    reasoning_effort: high
+    api_key_env: ADVISOR_API_KEY
+
+prices:
+  local: {input_per_mtok: 0, output_per_mtok: 0}
+  advisor: {input_per_mtok: 0.07, output_per_mtok: 1.40}
+
+agents:
+  pi:
+    adapter: pi
+    version: "0.99.1"
+    options:
+      context_window: 140000
+      max_output_tokens: 60000
+      thinking_level_map:
+        {"off": none, minimal: low, low: low, medium: medium, high: xhigh, xhigh: xhigh, max: xhigh}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+
+prompts:
+  check: ../prompts/check
+
+arms:
+  - {name: A0, agent: pi, executor: local}
+  - name: H-check
+    agent: pi
+    executor: local
+    advisor:
+      level: L1
+      prompts: check
+      interventions: [consult]
+      risk_gate: true
+      reasoning_stall_tokens: 12000
+      no_edit_stall_turns: 25
+      friction_window: 8
+      friction_failures: 3
+      post_edit_test_failures: 2
+      local_finish_gate: true
+      require_two_hypotheses: true
+      surrogates: true
+      memory: true
+      max_consults: 4
+      max_answer_tokens: 16000
+      reserve_for_end: 0
+      field_target_words: 100
+      answer_target_words: 250
+      rules: {min_own_actions: 1, tool_cooldown_turns: 2, require_hypothesis: true, max_advice_code_lines: 5}
+  - name: H-code
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: check
+      interventions: [consult]
+      risk_gate: true
+      reasoning_stall_tokens: 12000
+      no_edit_stall_turns: 25
+      friction_window: 8
+      friction_failures: 3
+      post_edit_test_failures: 2
+      local_finish_gate: true
+      require_two_hypotheses: true
+      surrogates: false
+      clarify: true
+      memory: true
+      max_consults: 4
+      max_answer_tokens: 16000
+      reserve_for_end: 0
+      field_target_words: 100
+      answer_target_words: 250
+      rules: {min_own_actions: 1, tool_cooldown_turns: 2, require_hypothesis: true, max_advice_code_lines: 15}

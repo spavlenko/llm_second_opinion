@@ -28,25 +28,42 @@ export interface TestRun {
 const COMMAND_PREFIX = /^(?:(?:timeout\s+(?:-\S+\s+)*\S+|bash|sh|time|env|nice|stdbuf\s+\S+|[A-Za-z_]\w*=\S*)\s+)*/;
 
 /** Does the shell command run the test script (as a command, not as an argument to `cat`,
- * `sed` or `grep`)? */
-export function runsTests(command: string): boolean {
-  return command
-    .split(/&&|\|\||[;|\n(){}]/)
-    .some((segment) => segment.trim().replace(COMMAND_PREFIX, "").split(/\s+/)[0] === TEST_COMMAND);
+ * `sed` or `grep`)? Supports single binaries (`/opt/lso/run-tests`, `pytest`) and multi-word
+ * commands (`pnpm test`, `go test`, `cargo test`). */
+export function runsTests(command: string, testCommand = TEST_COMMAND): boolean {
+  const target = testCommand.trim().split(/\s+/);
+  if (!target.length || !target[0]) return false;
+  return command.split(/&&|\|\||[;|\n(){}]/).some((segment) => {
+    const words = segment.trim().replace(COMMAND_PREFIX, "").split(/\s+/);
+    if (words.length < target.length) return false;
+    return target.every((t, i) => words[i] === t);
+  });
 }
 
 /** A bash call that ran the task's tests, and whether it failed. A run piped through `tail`
- * exits 0, so failure is also read from the ctest summary and run-tests' build message. */
-export function testRun(obs: ToolObservation): TestRun | null {
-  if (obs.name !== "bash" || !runsTests(String(obs.args.command ?? ""))) return null;
+ * or `tee` exits 0, so failure is also read from ctest and pytest summaries, collection errors,
+ * and run-tests' build message. */
+export function testRun(obs: ToolObservation, testCommand = TEST_COMMAND): TestRun | null {
+  if (obs.name !== "bash" || !runsTests(String(obs.args.command ?? ""), testCommand)) return null;
   const out = obs.result;
-  const buildFailed = out.includes("run-tests: build failed");
+  const buildFailed =
+    out.includes("run-tests: build failed") ||
+    /ERROR collecting\s+\S+/.test(out) ||
+    /\bInterrupted:\s+[1-9]\d*\s+errors?\s+during collection\b/.test(out);
   const failedTests = failingTests(out);
-  const summaryFailed = /\b[1-9]\d* tests? failed out of\b/.test(out) || /The following tests FAILED/.test(out);
-  return { failed: obs.isError || buildFailed || summaryFailed || failedTests.length > 0, failedTests, buildFailed };
+  const ctestFailed = /\b[1-9]\d* tests? failed out of\b/.test(out) || /The following tests FAILED/.test(out);
+  const pytestFailed =
+    /={2,}\s+.*\b[1-9]\d*\s+(?:failed|errors?)\b.*={2,}/.test(out) ||
+    /^(?:SyntaxError|IndentationError|ImportError|ModuleNotFoundError):/m.test(out);
+  return {
+    failed: obs.isError || buildFailed || ctestFailed || pytestFailed || failedTests.length > 0,
+    failedTests,
+    buildFailed,
+  };
 }
 
-/** Test names from ctest's output ("The following tests FAILED:" block and per-test lines). */
+/** Test names from ctest ("The following tests FAILED:" / per-test lines) and pytest
+ * (`FAILED path::test_name`, `ERROR path::test_name`) output. */
 export function failingTests(output: string): string[] {
   const names = new Set<string>();
   const block = output.split("The following tests FAILED:")[1];
@@ -58,15 +75,45 @@ export function failingTests(output: string): string[] {
     }
   }
   for (const m of output.matchAll(/Test\s+#\d+:\s+(\S+)\s+\.*\*+(?:Failed|Exception|Timeout)/g)) names.add(m[1]!);
+  // pytest summary lines (`FAILED tests/test_a.py::test_x - AssertionError`) and verbose lines (`tests/test_a.py::test_x FAILED`).
+  for (const m of output.matchAll(/^(?:FAILED|ERROR)\s+([^\s]+::[^\s]+)/gm)) names.add(m[1]!);
+  for (const m of output.matchAll(/^([^\s]+::[^\s]+)\s+(?:FAILED|ERROR)\b/gm)) names.add(m[1]!);
   return [...names];
+}
+
+/** A command that runs tests or a local reproduction check (not just reading or editing files). */
+export function isReproOrTestCommand(obs: ToolObservation, testCommand = TEST_COMMAND): boolean {
+  if (obs.name !== "bash") return false;
+  if (testRun(obs, testCommand)) return true;
+  if (readsCode(obs, testCommand) || editsFiles(obs)) return false;
+  return true;
+}
+
+/** Approximate line footprint (+added / -removed) of an edit or write call, for telemetry. */
+export function editLineDelta(obs: ToolObservation): { path: string; added: number; removed: number } | null {
+  if (obs.isError || (obs.name !== "edit" && obs.name !== "write")) return null;
+  const path = typeof obs.args.path === "string" ? obs.args.path : null;
+  if (!path) return null;
+  const countLines = (s: string) => (s ? s.split("\n").length : 0);
+  if (obs.name === "write") {
+    return { path, added: countLines(String(obs.args.content ?? "")), removed: 0 };
+  }
+  const list = Array.isArray(obs.args.edits) ? (obs.args.edits as Record<string, unknown>[]) : [obs.args];
+  let added = 0;
+  let removed = 0;
+  for (const e of list) {
+    if (typeof e.oldText === "string") removed += countLines(e.oldText);
+    if (typeof e.newText === "string") added += countLines(e.newText);
+  }
+  return { path, added, removed };
 }
 
 /** A failure worth showing as the latest build or test output: a failed test run, or a failed
  * shell command that was not just looking (a compile, a repro binary). A grep that matches
  * nothing or a missing file is not one. */
-export function buildOrTestFailure(obs: ToolObservation): boolean {
-  if (testRun(obs)?.failed) return true;
-  return obs.name === "bash" && obs.isError && !readsCode(obs);
+export function buildOrTestFailure(obs: ToolObservation, testCommand = TEST_COMMAND): boolean {
+  if (testRun(obs, testCommand)?.failed) return true;
+  return obs.name === "bash" && obs.isError && !readsCode(obs, testCommand);
 }
 
 /** Did the call change files? edit and write do; bash only by the in-place heuristic. */
@@ -83,11 +130,11 @@ const GIT_READ = new Set(["log", "show", "diff", "grep", "status", "blame", "ls-
 
 /** Did the call only look at the code? The read-type tools, and shell commands that read
  * (cat, grep, ls, find, git log, ...), not the tests and not an in-place edit. */
-export function readsCode(obs: Pick<ToolObservation, "name" | "args">): boolean {
+export function readsCode(obs: Pick<ToolObservation, "name" | "args">, testCommand = TEST_COMMAND): boolean {
   if (READ_TOOLS.has(obs.name)) return true;
   if (obs.name !== "bash") return false;
   const command = String(obs.args.command ?? "");
-  if (runsTests(command) || BASH_EDIT.test(command)) return false;
+  if (runsTests(command, testCommand) || BASH_EDIT.test(command)) return false;
   const words = command.replace(/^\s*(cd\s+\S+\s*(&&|;)\s*)+/, "").trim().split(/\s+/);
   if (words[0] === "git") return GIT_READ.has(words.find((w, i) => i > 0 && !w.startsWith("-")) ?? "");
   return READ_COMMANDS.has(words[0] ?? "");
@@ -192,15 +239,24 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-/** `path:line` locations in compiler and test output (gcc, clang, Catch2, doctest). */
+/** `path:line` locations in compiler and test output (gcc, clang, Catch2, doctest, pytest, Python, Go). */
 export function errorLocations(output: string): { path: string; line: number }[] {
   const seen = new Set<string>();
   const out: { path: string; line: number }[] = [];
-  for (const m of output.matchAll(/(?:^|[\s(])((?:\/|\.\/)?[\w./+-]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|ipp|inl|tpp))[:(](\d+)/gm)) {
-    const key = `${m[1]}:${m[2]}`;
-    if (seen.has(key)) continue;
+  const push = (path: string, line: number) => {
+    const key = `${path}:${line}`;
+    if (seen.has(key)) return;
     seen.add(key);
-    out.push({ path: m[1]!, line: Number(m[2]) });
+    out.push({ path, line });
+  };
+  for (const m of output.matchAll(
+    /(?:^|[\s("])((?:\/|\.\/)?[\w./+-]+\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|ipp|inl|tpp|py|go))[:(](\d+)/gm,
+  )) {
+    push(m[1]!, Number(m[2]));
+  }
+  // Python traceback format: File "path/to/mod.py", line 42
+  for (const m of output.matchAll(/File\s+"([^"]+\.py)",\s+line\s+(\d+)/g)) {
+    push(m[1]!, Number(m[2]));
   }
   return out;
 }

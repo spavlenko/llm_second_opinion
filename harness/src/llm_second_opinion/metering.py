@@ -163,10 +163,14 @@ def _count(value: Any) -> bool:
 
 class StreamUsage:
     """Watches a server-sent event stream line by line and keeps the last usage seen
-    (with `include_usage`, every chunk carries `usage: null` except the final one)."""
+    (with `include_usage`, every chunk carries `usage: null` except the final one).
+    Also captures SSE-wrapped upstream error payloads (e.g. context overflow emitted inside
+    an HTTP 200 stream with zero tokens generated)."""
 
     def __init__(self) -> None:
         self.tokens: Tokens | None = None
+        self.error: str | None = None
+        self.error_status: int | None = None
 
     def feed(self, line: bytes) -> None:
         if not line.startswith(b"data:"):
@@ -175,11 +179,22 @@ class StreamUsage:
         if not data or data == b"[DONE]":
             return
         try:
-            tokens = usage_tokens(json.loads(data))
+            payload = json.loads(data)
         except ValueError:
             return
+        tokens = usage_tokens(payload)
         if tokens is not None:
             self.tokens = tokens
+        if isinstance(payload, dict) and payload.get("error") is not None:
+            err = payload["error"]
+            if isinstance(err, dict):
+                msg = err.get("message") or json.dumps(err)
+                code = err.get("code")
+                self.error = str(msg)[:500]
+                if isinstance(code, int) and 400 <= code < 600:
+                    self.error_status = code
+            else:
+                self.error = str(err)[:500]
 
 
 def body_tokens(body: bytes, encoding: str | None) -> Tokens | None:
@@ -562,7 +577,12 @@ class _Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
                 return None, 429, None
-            return self._stream_back(resp, usage), resp.status, None
+            tokens = self._stream_back(resp, usage)
+            status = resp.status
+            if tokens is None and usage and usage.error and 200 <= status < 300:
+                self._upstream_error = usage.error
+                status = usage.error_status or 502
+            return tokens, status, None
         except (OSError, http.client.HTTPException):
             # Cut off mid-response: whatever usage arrived counts; none marks the call.
             return (usage.tokens if usage else None), resp.status, None

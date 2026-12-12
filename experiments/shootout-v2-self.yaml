@@ -1,0 +1,81 @@
+# Study 2 Addition #1: H-self ($0 Rubber-Duck / Self-Critic Control)
+# Exact same H-check v2 plugin, triggers, local_finish_gate, telemetry, and prompts/check,
+# pointed at the SAME local model (Qwen3.8-27B on the Mac Studio, $0/token, 0 bits to cloud).
+# Separates protocol gain (H-self - A0) from true frontier-critic gain (H-check - H-self).
+name: shootout-v2-self
+tasks: ../tasks/manifests/mswe-full-cpp-v1-offline3.yaml
+split: dev
+task_ids:
+  - catchorg__Catch2-1614
+  - catchorg__Catch2-2288
+  - fmtlib__fmt-2070
+  - fmtlib__fmt-2394
+  - fmtlib__fmt-3248
+  - fmtlib__fmt-3537
+  - fmtlib__fmt-3727
+  - fmtlib__fmt-3819
+  - nlohmann__json-2019
+  - nlohmann__json-2225
+  - nlohmann__json-3073
+  - nlohmann__json-3514
+seeds: 1
+limits: {wall_minutes: 75, max_turns: 80}
+execution: {parallel: 2, cpus: 4, memory_gb: 6, grade_minutes: 20}
+
+models:
+  local:
+    base_url: "${LOCAL_MODEL_URL:-http://192.168.7.101:18651/v1}"
+    model: qwen3.8-27b
+    reasoning_effort: medium
+    temperature: 0.6
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+  advisor:
+    base_url: "${LOCAL_MODEL_URL:-http://192.168.7.101:18651/v1}"
+    model: qwen3.8-27b
+    reasoning_effort: high
+    temperature: 0.6
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+
+prices:
+  local: {input_per_mtok: 0, output_per_mtok: 0}
+  advisor: {input_per_mtok: 0, output_per_mtok: 0}
+
+agents:
+  pi:
+    adapter: pi
+    version: "0.99.1"
+    options:
+      context_window: 140000
+      max_output_tokens: 60000
+      thinking_level_map:
+        {"off": none, minimal: low, low: low, medium: medium, high: xhigh, xhigh: xhigh, max: xhigh}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+
+prompts:
+  check: ../prompts/check
+
+arms:
+  - name: H-self
+    agent: pi
+    executor: local
+    advisor:
+      level: L1
+      prompts: check
+      interventions: [consult]
+      risk_gate: true
+      reasoning_stall_tokens: 12000
+      no_edit_stall_turns: 15
+      friction_window: 8
+      friction_failures: 3
+      post_edit_test_failures: 2
+      local_finish_gate: true
+      require_two_hypotheses: true
+      surrogates: true
+      memory: true
+      max_consults: 4
+      reserve_for_end: 0
+      field_target_words: 100
+      answer_target_words: 250
+      rules: {min_own_actions: 1, tool_cooldown_turns: 2, require_hypothesis: true, max_advice_code_lines: 5}

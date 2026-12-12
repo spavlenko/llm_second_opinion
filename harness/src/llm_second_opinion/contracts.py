@@ -180,6 +180,45 @@ class AdvisorSettings(Strict):
         "report failed, its next tool calls are refused until it reports with the consult tool "
         "(at most 3 refusals, twice a run, while a consult is left beyond the closing report's).",
     )
+    risk_gate: bool = Field(
+        default=False,
+        description="Risk-gated escalation (H-check): let the executor work solo until a "
+        "reasoning/search stall or execution friction trigger fires, then gate on `consult`.",
+    )
+    reasoning_stall_tokens: int = Field(
+        default=12000,
+        ge=0,
+        description="Single-turn reasoning tokens above which `risk_gate` fires (0: off).",
+    )
+    no_edit_stall_turns: int = Field(
+        default=15,
+        ge=0,
+        description="Turns without an edit above which `risk_gate` fires (0: off).",
+    )
+    friction_window: int = Field(
+        default=8,
+        ge=1,
+        description="Rolling window of recent tool calls checked for `friction_failures`.",
+    )
+    friction_failures: int = Field(
+        default=3,
+        ge=0,
+        description="Failed tool calls in the last `friction_window` calls that arm `risk_gate` (0: off).",
+    )
+    post_edit_test_failures: int = Field(
+        default=2,
+        ge=0,
+        description="Consecutive failed `/opt/lso/run-tests` runs after an edit that arm `risk_gate` (0: off).",
+    )
+    local_finish_gate: bool = Field(
+        default=False,
+        description="Hard local finish gate: when the executor tries to stop, block unless "
+        "post-edit tests ran cleanly (no build/test failures) and a repro/test transitioned Red->Green.",
+    )
+    require_two_hypotheses: bool = Field(
+        default=False,
+        description="Require `hypothesis_a`, `hypothesis_b`, and `local_precedent` in `consult` tool calls.",
+    )
     surrogates: bool = Field(
         default=False,
         description="Below L3, redacted names become plausible fake names instead of "
@@ -200,7 +239,14 @@ class AdvisorSettings(Strict):
             raise ValueError("the periodic intervention needs periodic_every")
         if self.report_gate and Intervention.CONSULT not in self.interventions:
             raise ValueError("report_gate needs the consult intervention (the report is a consult)")
-        for name in ("closing_report", "experiment_report", "come_back_turns", "stuck_report"):
+        for name in (
+            "closing_report",
+            "experiment_report",
+            "come_back_turns",
+            "stuck_report",
+            "risk_gate",
+            "require_two_hypotheses",
+        ):
             if getattr(self, name) and Intervention.CONSULT not in self.interventions:
                 raise ValueError(f"{name} needs the consult intervention (the report is a consult)")
         return self

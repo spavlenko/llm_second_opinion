@@ -27,6 +27,8 @@ QUALIFIED = re.compile(r"(?=\b([A-Za-z_]\w*)::([A-Za-z_]\w{4,})\b)")
 SOURCES = "-- '*.h' '*.hh' '*.hpp' '*.hxx' '*.ipp' '*.inl' '*.c' '*.cc' '*.cpp' '*.cxx'"
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]')
 _STRINGS_AND_COMMENTS = re.compile(r'//.*|/\*.*?\*/|"(?:\\.|[^"\\])*"')
+# Quoted string literals (double or single quotes, >= 4 chars with letters) for exact error-prose checks.
+_LITERAL = re.compile(r'"((?:\\.|[^"\\]){4,})"|\'((?:\\.|[^\'\\]){4,})\'')
 
 
 def _added(patch: str, sign: str) -> list[str]:
@@ -103,15 +105,57 @@ def wired(task: Task) -> list[str]:
     return sorted(f for f in _new_files(task.test_patch) if f.rsplit("/", 1)[-1] in added)
 
 
-def new_names(task: Task, run: Callable[[str], str]) -> list[str]:
+def _string_literals(lines: list[str]) -> set[str]:
+    out: set[str] = set()
+    for line in lines:
+        if line.lstrip().startswith(("//", "#", "/*", "*")):
+            continue
+        for m in _LITERAL.finditer(line):
+            lit = (m.group(1) or m.group(2) or "").strip()
+            if len(lit) >= 4 and re.search(r"[A-Za-z]{3,}", lit) and " " in lit:
+                out.add(lit)
+    return out
+
+
+def new_string_literals(task: Task) -> list[str]:
+    """Exact prose/error string literals added by `gold_patch` and asserted in `test_patch`
+    that do not appear in `problem_statement` (Study 2 Gate #2)."""
+    gold = _string_literals(_added(task.gold_patch, "+")) - _string_literals(
+        _added(task.gold_patch, "-")
+    )
+    tests = _string_literals(_added(task.test_patch, "+"))
+    return sorted(s for s in gold & tests if s not in task.problem_statement)
+
+
+def string_lookup_checks(literals: list[str]) -> list[str]:
+    """Shell commands printing each string literal absent from the base repository."""
+    return [
+        f"git grep -qF -e {shlex.quote(s)} || echo {shlex.quote('STR:' + s)}" for s in literals
+    ]
+
+
+def new_names(
+    task: Task, run: Callable[[str], str], *, include_strings: bool = False
+) -> list[str]:
     """The names, headers and files the hidden tests need from the fix; `run` executes a
-    shell command in the task's base repository and returns its output. Empty: a logic task."""
+    shell command in the task's base repository and returns its output. Empty: a logic task.
+    With `include_strings=True`, also flags unstated exact error-prose literals (`STR:...`)."""
     names, headers = candidates(task)
     checks = lookup_checks(names, headers, qualified(task))
+    if include_strings:
+        checks += string_lookup_checks(new_string_literals(task))
     # In batches: a test patch can use hundreds of qualified names, past the exec size limit.
-    found = [
-        n for i in range(0, len(checks), 40) for n in run("; ".join(checks[i : i + 40])).split()
-    ]
+    found: list[str] = []
+    for i in range(0, len(checks), 40):
+        out = run("; ".join(checks[i : i + 40]))
+        for line in out.splitlines():
+            s = line.strip()
+            if not s:
+                continue
+            if s.startswith("STR:"):
+                found.append(s)
+            else:
+                found.extend(s.split())
     return found + wired(task)
 
 

@@ -58,9 +58,13 @@ def recipe_dir(recipes: Path, repo: str) -> Path:
     return recipes / repo.replace("/", "__")
 
 
-def load_recipe(recipes: Path, repo: str) -> Recipe | None:
+def load_recipe(recipes: Path, repo: str, *, generic_python: bool = False) -> Recipe | None:
     path = recipe_dir(recipes, repo) / "recipe.yaml"
-    return Recipe.model_validate(yaml.safe_load(path.read_text())) if path.exists() else None
+    if path.exists():
+        return Recipe.model_validate(yaml.safe_load(path.read_text()))
+    if generic_python and (recipes / "_python_generic" / "Dockerfile").exists():
+        return Recipe(url=f"https://github.com/{repo}.git", parser="pytest")
+    return None
 
 
 def image_tag(candidate: Candidate) -> str:
@@ -82,17 +86,21 @@ def build_image(
     *,
     jobs: int,
     timeout_s: float,
+    generic_python: bool = False,
 ) -> dict:
     """Build the candidate's image and return its build record; raises BuildError."""
-    recipe = load_recipe(recipes, candidate.repo)
+    recipe = load_recipe(recipes, candidate.repo, generic_python=generic_python)
     if recipe is None:
         raise BuildError("no_recipe", f"no {recipe_dir(recipes, candidate.repo)}/recipe.yaml")
+    dockerfile = recipe_dir(recipes, candidate.repo) / "Dockerfile"
+    if not dockerfile.exists() and generic_python:
+        dockerfile = recipes / "_python_generic" / "Dockerfile"
     gcc = recipe.gcc_for(candidate.number)
     tag = image_tag(candidate)
     log.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="lso-build-") as tmp:
         ctx = Path(tmp)
-        shutil.copy(recipe_dir(recipes, candidate.repo) / "Dockerfile", ctx / "Dockerfile")
+        shutil.copy(dockerfile, ctx / "Dockerfile")
         shutil.copytree(recipes / "common", ctx / "common")
         try:
             mirror = ensure_commit(mirrors, recipe.url, candidate.base_commit)
@@ -136,15 +144,30 @@ def build_image(
 
 def ensure_commit(mirrors: Path, url: str, commit: str) -> Path:
     """A bare mirror of `url` under `mirrors/` that contains `commit`."""
+    if url.startswith("git@github.com:"):
+        url = "https://github.com/" + url.removeprefix("git@github.com:")
+    elif url.startswith("ssh://git@github.com/"):
+        url = "https://github.com/" + url.removeprefix("ssh://git@github.com/")
+    env = {
+        **os.environ,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_SSH_COMMAND": "ssh -o BatchMode=yes -o StrictHostKeyChecking=no",
+    }
     name = url.rstrip("/").removesuffix(".git").split("://")[-1].removeprefix("github.com/")
     name = name.lstrip("/")  # a local path (tests)
     path = mirrors / f"{name}.git"
     with _MIRRORS:
         if not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["git", "clone", "-q", "--mirror", url, str(path)], check=True)
+            subprocess.run(["git", "clone", "-q", "--mirror", url, str(path)], check=True, env=env)
         if not _has_commit(path, commit):
-            _git(path, "fetch", "-q", "origin", commit)
+            subprocess.run(
+                ["git", "-C", str(path), "fetch", "-q", "origin", commit],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
     return path
 
 

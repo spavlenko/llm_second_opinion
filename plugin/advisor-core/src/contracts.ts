@@ -523,6 +523,38 @@ export interface AdvisorSettings {
    */
   stuck_report: boolean;
   /**
+   * Risk-gated escalation (H-check): let the executor work solo until a reasoning/search stall or execution friction trigger fires, then gate on `consult`.
+   */
+  risk_gate: boolean;
+  /**
+   * Single-turn reasoning tokens above which `risk_gate` fires (0: off).
+   */
+  reasoning_stall_tokens: number;
+  /**
+   * Turns without an edit above which `risk_gate` fires (0: off).
+   */
+  no_edit_stall_turns: number;
+  /**
+   * Rolling window of recent tool calls checked for `friction_failures`.
+   */
+  friction_window: number;
+  /**
+   * Failed tool calls in the last `friction_window` calls that arm `risk_gate` (0: off).
+   */
+  friction_failures: number;
+  /**
+   * Consecutive failed `/opt/lso/run-tests` runs after an edit that arm `risk_gate` (0: off).
+   */
+  post_edit_test_failures: number;
+  /**
+   * Hard local finish gate: when the executor tries to stop, block unless post-edit tests ran cleanly (no build/test failures) and a repro/test transitioned Red->Green.
+   */
+  local_finish_gate: boolean;
+  /**
+   * Require `hypothesis_a`, `hypothesis_b`, and `local_precedent` in `consult` tool calls.
+   */
+  require_two_hypotheses: boolean;
+  /**
    * Below L3, redacted names become plausible fake names instead of `<role_N>` placeholders.
    */
   surrogates: boolean;

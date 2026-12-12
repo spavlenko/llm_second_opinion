@@ -295,6 +295,20 @@ def test_a_call_without_usage_fails_the_item(proxy, upstream, tmp_path):
     assert read_usage(tmp_path / "usage.jsonl") == []
 
 
+def test_a_streamed_sse_error_is_recorded_as_failed_not_missing_usage(proxy, upstream, tmp_path):
+    meter = proxy.register({"executor": endpoint(upstream)}, tmp_path / "usage.jsonl", None)
+    upstream.reply_stream(
+        sse({"error": {"message": "maximum context length exceeded", "code": 400}})
+    )
+    post(chat_url(proxy, meter), {"model": "m", "stream": True})
+    meter.close(1)
+    [record] = read_usage(tmp_path / "usage.jsonl")
+    assert record.status == 400
+    assert record.prompt_tokens == 0 and record.completion_tokens == 0
+    assert "maximum context length exceeded" in (record.error or "")
+    assert (meter.calls, meter.failed) == (0, 1)
+
+
 def test_an_error_reply_is_recorded_with_zero_tokens(proxy, upstream, tmp_path):
     meter = proxy.register({"executor": endpoint(upstream)}, tmp_path / "usage.jsonl", None, 3)
     upstream.reply_json({"error": {"message": "overloaded"}}, status=503)

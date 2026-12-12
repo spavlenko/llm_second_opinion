@@ -1,7 +1,7 @@
-# mswe-full-cpp-v1.yaml with nlohmann/json test data in the task images (tag :2), for offline
-# runs: the json_test_data clone of the ctest fixture `download_test_data` is done at build
-# (git protocol v0: git 2.39 in the gcc:12 images fails on GitHub with v2). Same tasks, splits
-# and texts as mswe-full-cpp-v1; only the 9 image lines differ.
+# Frozen task set; written by `bench tasks freeze mswe-full-cpp --version mswe-full-cpp-v1`
+# (split seed 0, test fraction 0.5; splits kept from mswe-mini-cpp-v2). Do not edit by hand.
+# mswe-full-cpp-v1.yaml with nlohmann/json test data in the images (tag :2), for offline
+# runs: the json_test_data clone the ctest fixture `download_test_data` makes is done at build.
 version: mswe-full-cpp-v1-offline1
 source: ByteDance-Seed/Multi-SWE-bench@56ff018c04a38e27ada1e9d0a6d5839a51f88f0d (c++)
 tasks:

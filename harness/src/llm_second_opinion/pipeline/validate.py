@@ -41,13 +41,41 @@ class Rejected(Exception):
         self.detail = detail
 
 
+def _resolve_truncated(names: Sequence[str], observed: Outcomes) -> list[str]:
+    """Upstream SWE-bench / SWE-rebench / SWE-bench_Pro datasets split pytest `-rA` lines on
+    whitespace, truncating parametrized node IDs containing spaces (`foo[a b]` -> `foo[a`).
+    When an upstream ID has an unclosed `[` and does not match verbatim, expand it to the
+    matching full observed node ID(s) whose whitespace-first token equals it."""
+    by_head: dict[str, list[str]] = defaultdict(list)
+    for k in observed:
+        head = k.split(None, 1)[0]
+        if head != k:
+            by_head[head].append(k)
+    resolved: list[str] = []
+    seen: set[str] = set()
+    for t in names:
+        targets = (
+            [t]
+            if t in observed or "[" not in t or t.endswith("]") or t not in by_head
+            else sorted(by_head[t])
+        )
+        for item in targets:
+            if item not in seen:
+                seen.add(item)
+                resolved.append(item)
+    return resolved
+
+
 def derive(candidate: Candidate, before: Sequence[Outcomes], after: Sequence[Outcomes]) -> Derived:
     """Test lists from repeated before/after runs; raises Rejected.
 
     Every upstream fail-to-pass test must pass with the gold patch, every test must behave
     the same in every run, and at least one test must go from not passing to passing.
     """
-    universe = sorted(set(candidate.fail_to_pass) | set(candidate.pass_to_pass))
+    observed = after[0] if after else {}
+    f2p_up = _resolve_truncated(candidate.fail_to_pass, observed)
+    p2p_up = _resolve_truncated(candidate.pass_to_pass, observed)
+    universe = sorted(set(f2p_up) | set(p2p_up))
     flaky = [
         t
         for t in universe
@@ -56,7 +84,7 @@ def derive(candidate: Candidate, before: Sequence[Outcomes], after: Sequence[Out
     if flaky:
         raise Rejected("flaky", ", ".join(flaky))
     passes = [t for t in universe if after[0].get(t) == "passed"]
-    unfixed = [t for t in candidate.fail_to_pass if t not in passes]
+    unfixed = [t for t in f2p_up if t not in passes]
     if unfixed:
         raise Rejected("gold_does_not_pass", ", ".join(unfixed))
     f2p = [t for t in passes if before[0].get(t) != "passed"]
@@ -65,8 +93,57 @@ def derive(candidate: Candidate, before: Sequence[Outcomes], after: Sequence[Out
     return Derived(
         fail_to_pass=f2p,
         pass_to_pass=[t for t in passes if before[0].get(t) == "passed"],
-        excluded=[t for t in candidate.pass_to_pass if t not in passes],
+        excluded=[t for t in p2p_up if t not in passes],
     )
+
+
+_TEST_FILE_RE = re.compile(
+    r"(?:^|/)(?:tests?|testing|spec|specs|fixtures?|testdata|__tests__)/"
+    r"|(?:^|/)(?:test_[^/]+|[^/]+_test\.[^/]+|[^/]+\.(?:test|spec)\.[^/]+|conftest\.py)$",
+    re.IGNORECASE,
+)
+
+
+def is_pure_test_patch(test_patch: str) -> tuple[bool, list[str]]:
+    """Study 2 Gate #3: every file touched by `test_patch` must be a test or fixture file,
+    never production source code."""
+    files = sorted(diff_files(test_patch))
+    if not files:
+        return False, []
+    non_test = [f for f in files if not _TEST_FILE_RE.search(f)]
+    return len(non_test) == 0, non_test
+
+
+def gold_patch_scope(gold_patch: str) -> tuple[int, int]:
+    """Study 2 Gate #4: (files_touched, added_plus_removed_lines) of `gold_patch`."""
+    files = len(diff_files(gold_patch))
+    changed = sum(
+        1
+        for line in gold_patch.splitlines()
+        if (line.startswith("+") and not line.startswith("+++"))
+        or (line.startswith("-") and not line.startswith("---"))
+    )
+    return files, changed
+
+
+def hygiene_check(
+    candidate: Candidate, *, min_files: int = 2, min_lines: int = 20
+) -> tuple[str, str] | None:
+    """Fast static admission checks (Study 2 Gates #3 and #4): returns (reason, detail) if
+    rejected, else None."""
+    pure, non_test = is_pure_test_patch(candidate.test_patch)
+    if not pure:
+        return (
+            "impure_test_patch",
+            ", ".join(non_test) if non_test else "empty test_patch",
+        )
+    files, changed = gold_patch_scope(candidate.gold_patch)
+    if files < min_files and changed < min_lines:
+        return (
+            "trivial_gold_patch",
+            f"{files} file(s), {changed} changed line(s) (< {min_files} files and < {min_lines} lines)",
+        )
+    return None
 
 
 def validate(
@@ -79,14 +156,21 @@ def validate(
     timeout_s: float,
     cpus: float,
     memory_gb: float,
+    hygiene: bool = False,
 ) -> dict:
-    """Validation record for one built candidate: kept with test lists, or dropped."""
+    """Validation record for one built candidate: kept with test lists, or dropped.
+    With `hygiene=True`, enforces Study 2's 4-rule Behavioral Test-Hygiene Gate."""
     task = _task(candidate, build, tests=None)
     before: list[Outcomes] = []
     after: list[Outcomes] = []
     test_s = 0.0
+    lying_visible: list[str] = []
     logs.mkdir(parents=True, exist_ok=True)
     try:
+        if hygiene:
+            bad = hygiene_check(candidate)
+            if bad:
+                raise Rejected(*bad)
         for run in range(1, runs + 1):
             for phase, patches, results in (
                 ("before", [], before),
@@ -104,6 +188,34 @@ def validate(
                 if phase == "after":
                     test_s = max(test_s, graded.duration_s)
         derived = derive(candidate, before, after)
+        if hygiene:
+            # Gate #1: run gold_patch *without* test_patch against base visible tests.
+            base_box = runtime.start(build["image_id"], cpus, memory_gb, f"hygiene-base {task.id}")
+            try:
+                base_g = run_tests(
+                    base_box, task, [], timeout_s, parser=build["parser"], test_patch=False
+                )
+            finally:
+                base_box.remove()
+            gold_box = runtime.start(build["image_id"], cpus, memory_gb, f"hygiene-gold {task.id}")
+            try:
+                gold_g = run_tests(
+                    gold_box,
+                    task,
+                    [("gold_patch_failed", candidate.gold_patch)],
+                    timeout_s,
+                    parser=build["parser"],
+                    test_patch=False,
+                )
+            finally:
+                gold_box.remove()
+            (logs / "hygiene-base.log").write_text(base_g.log)
+            (logs / "hygiene-gold.log").write_text(gold_g.log)
+            base_passed = {t for t, o in base_g.tests.items() if o == "passed"}
+            gold_passed = {t for t, o in gold_g.tests.items() if o == "passed"}
+            lying_visible = sorted(base_passed - gold_passed)
+            if lying_visible:
+                raise Rejected("lying_visible_tests", ", ".join(lying_visible))
     except Rejected as e:
         return {"status": "dropped", "reason": e.reason, "detail": e.detail}
     return {
@@ -112,6 +224,7 @@ def validate(
         "pass_to_pass": derived.pass_to_pass,
         "excluded_pass_to_pass": derived.excluded,
         "test_s": round(test_s, 1),
+        **({"lying_visible_tests": lying_visible} if hygiene else {}),
     }
 
 

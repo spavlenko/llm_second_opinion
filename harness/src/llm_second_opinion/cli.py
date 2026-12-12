@@ -5,6 +5,7 @@ import os
 import time
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import click
 from pydantic import ValidationError
@@ -17,6 +18,7 @@ from llm_second_opinion.ledger import Ledger
 from llm_second_opinion.metering import read_usage, spend
 from llm_second_opinion.mock_server import MockServer
 from llm_second_opinion.picker import RULES, compose, groups
+from llm_second_opinion.referee import DiffRefereeRunner, load_pairs
 from llm_second_opinion.report import (
     current_rows,
     format_pairs,
@@ -426,6 +428,88 @@ def _reviews(
 @main.command()
 @EXPERIMENT
 @RUNS_DIR
+@click.option("--arm-a", default="A0", show_default=True, help="First arm name.")
+@click.option("--arm-b", required=True, help="Second arm name (e.g. H-case-back or H-check).")
+@click.option("--model-url", default=None, help="Override local referee model base_url.")
+@click.option("--model-name", default=None, help="Override local referee model name.")
+@click.option("--parallel", type=click.IntRange(min=1), default=2, show_default=True)
+@click.option("--no-preflight", is_flag=True, help="Skip model usage preflight.")
+@click.option("--csv", "csv_path", type=click.Path(path_type=Path), help="Write per-pair CSV.")
+def referee(
+    experiment: Path,
+    runs_dir: Path,
+    arm_a: str,
+    arm_b: str,
+    model_url: str | None,
+    model_name: str | None,
+    parallel: int,
+    no_preflight: bool,
+    csv_path: Path | None,
+) -> None:
+    """Run local DiffReferee(arm_a, arm_b) over stored paired patches ($0 cloud spend)."""
+    try:
+        exp = Experiment.from_yaml(experiment)
+        exp_dir = runs_dir / exp.name
+        manifest = Manifest.from_yaml(exp.tasks)
+        tasks = {t.id: t for t in manifest.tasks}
+        pairs = load_pairs(exp_dir, arm_a, arm_b)
+        if not pairs:
+            raise click.ClickException(f"no paired done items for {arm_a} vs {arm_b} in {exp_dir}")
+        base_ep = exp.models.get("local") or next(iter(exp.models.values()))
+        updates: dict[str, Any] = {}
+        if model_url:
+            updates["base_url"] = model_url
+            updates["headers"] = {}
+            updates["header_env"] = {}
+        if model_name:
+            updates["model"] = model_name
+        endpoint = base_ep.model_copy(update=updates)
+        env = probe_env(endpoint, os.environ)
+        runner = DiffRefereeRunner(
+            exp, exp_dir, tasks, endpoint, env, arm_a=arm_a, arm_b=arm_b, parallel=parallel
+        )
+        results = runner.run_all(pairs, check_preflight=not no_preflight, echo=click.echo)
+    except (ConfigError, KeyError, ValueError, FileNotFoundError) as e:
+        raise click.ClickException(str(e)) from e
+    n = len(results)
+    ra = sum(r["resolved_a"] for r in results)
+    rb = sum(r["resolved_b"] for r in results)
+    ro = sum(r["oracle_resolved"] for r in results)
+    rl = sum(r["local_resolved"] for r in results)
+    rr = sum(r["referee_resolved"] for r in results)
+    ref_n = sum(r["refereed"] for r in results)
+    fb_n = sum(r["fallback"] for r in results)
+    click.echo(f"\nDiffReferee({arm_a}, {arm_b}) on {n} pair(s) ({ref_n} refereed, {fb_n} fallbacks):")
+    click.echo(f"  {arm_a:28} {ra:>4}/{n} ({ra / n * 100:.1f}%)")
+    click.echo(f"  {arm_b:28} {rb:>4}/{n} ({rb / n * 100:.1f}%)")
+    click.echo(f"  {'oracle (A0 U H)':28} {ro:>4}/{n} ({ro / n * 100:.1f}%)")
+    click.echo(f"  {'local filter only':28} {rl:>4}/{n} ({rl / n * 100:.1f}%)")
+    click.echo(f"  {'DiffReferee':28} {rr:>4}/{n} ({rr / n * 100:.1f}%)")
+    if csv_path:
+        fields = [
+            "task",
+            "seed",
+            "arm_a",
+            "arm_b",
+            "refereed",
+            "fallback",
+            "local_pick",
+            "pick",
+            "resolved_a",
+            "resolved_b",
+            "oracle_resolved",
+            "local_resolved",
+            "referee_resolved",
+        ]
+        with csv_path.open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(results)
+
+
+@main.command()
+@EXPERIMENT
+@RUNS_DIR
 @click.option("--arm", help="Score only this arm.")
 @click.option("--task", help="Score only this task id.")
 @click.option(
@@ -773,10 +857,10 @@ def tasks() -> None:
 @tasks.command("import")
 @click.option(
     "--dataset",
-    type=click.Choice(["mini", "full", "live"]),
+    type=click.Choice(["mini", "full", "live", "rebench-2026", "swebench-pro"]),
     default="mini",
     show_default=True,
-    help="Multi-SWE-bench mini or full, or SWE-bench-Live full (Python; --language ignored).",
+    help="Multi-SWE-bench mini/full, SWE-bench-Live, SWE-rebench-leaderboard 2026, or ScaleAI SWE-bench_Pro.",
 )
 @click.option("--language", default="c++", show_default=True)
 @click.option("--instance", multiple=True, help="Only this instance id (repeatable).")
@@ -796,18 +880,27 @@ def tasks_import(
     cache: Path,
     work_dir: Path,
 ) -> None:
-    """Import Multi-SWE-bench or SWE-bench-Live instances as candidates (dataset pinned to a
-    revision)."""
+    """Import Multi-SWE-bench, SWE-bench-Live, or SWE-rebench 2026 instances as candidates."""
     from llm_second_opinion.pipeline.multi_swe_bench import import_candidates
     from llm_second_opinion.pipeline.swe_bench_live import import_live
+    from llm_second_opinion.pipeline.swe_bench_pro import import_swebench_pro
+    from llm_second_opinion.pipeline.swe_rebench import import_rebench_2026
 
     if dataset == "live":
         name = name or "live-python"
+    elif dataset == "rebench-2026":
+        name = name or "rebench-2026-python"
+    elif dataset == "swebench-pro":
+        name = name or "swebench-pro-python"
     else:
         name = name or f"mswe-{dataset}-{language.replace('+', 'p')}"
     try:
         if dataset == "live":
             cset = import_live(cache, set(instance) or None)
+        elif dataset == "rebench-2026":
+            cset = import_rebench_2026(cache, set(instance) or None)
+        elif dataset == "swebench-pro":
+            cset = import_swebench_pro(cache, set(instance) or None)
         else:
             cset = import_candidates(dataset, language, cache, set(instance) or None)
     except (ValueError, OSError) as e:
@@ -842,6 +935,11 @@ def _candidates(work_dir: Path, name: str, only: tuple[str, ...]):
 @click.option("--timeout-minutes", type=float, default=60, show_default=True)
 @click.option("--rebuild", is_flag=True, help="Build again even if a record exists.")
 @click.option(
+    "--generic-python",
+    is_flag=True,
+    help="Fall back to tasks/repos/_python_generic/Dockerfile for Python repos without a custom recipe.",
+)
+@click.option(
     "--recipes",
     type=click.Path(file_okay=False, path_type=Path),
     default=REPO / "tasks/repos",
@@ -861,6 +959,7 @@ def tasks_build(
     jobs: int,
     timeout_minutes: float,
     rebuild: bool,
+    generic_python: bool,
     recipes: Path,
     mirrors: Path,
     work_dir: Path,
@@ -881,7 +980,13 @@ def tasks_build(
         log = work_dir / name / c.id / "build.log"
         try:
             record = build_image(
-                c, recipes, mirrors, log, jobs=jobs, timeout_s=timeout_minutes * 60
+                c,
+                recipes,
+                mirrors,
+                log,
+                jobs=jobs,
+                timeout_s=timeout_minutes * 60,
+                generic_python=generic_python,
             )
         except BuildError as e:
             record = {"error": e.reason, "detail": e.detail}
@@ -904,6 +1009,11 @@ def tasks_build(
 @click.option("--memory-gb", type=float, default=3, show_default=True)
 @click.option("--timeout-minutes", type=float, default=30, show_default=True)
 @click.option("--revalidate", is_flag=True, help="Validate again even if a record exists.")
+@click.option(
+    "--hygiene",
+    is_flag=True,
+    help="Enforce Study 2's 4-rule Behavioral Test-Hygiene Gate (pure test_patch, non-trivial gold_patch, no lying visible tests).",
+)
 @WORK_DIR
 def tasks_validate(
     name: str,
@@ -914,6 +1024,7 @@ def tasks_validate(
     memory_gb: float,
     timeout_minutes: float,
     revalidate: bool,
+    hygiene: bool,
     work_dir: Path,
 ) -> None:
     """Run each built candidate with and without the gold patch, RUNS times; resumes."""
@@ -943,6 +1054,7 @@ def tasks_validate(
                 timeout_s=timeout_minutes * 60,
                 cpus=cpus,
                 memory_gb=memory_gb,
+                hygiene=hygiene,
             )
         # Docker or I/O trouble with one candidate must not stop the others; it stays
         # unrecorded, so the next run retries it.

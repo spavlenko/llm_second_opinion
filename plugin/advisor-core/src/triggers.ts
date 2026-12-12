@@ -53,6 +53,7 @@ export interface Refusal {
 
 /** `tried` or `hypothesis` shorter than this many words counts as missing. */
 export const MIN_HYPOTHESIS_WORDS = 5;
+export const MIN_PRECEDENT_WORDS = 3;
 
 const wordCount = (text: string | undefined) => (text ?? "").split(/\s+/).filter(Boolean).length;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -104,7 +105,10 @@ export class TriggerEngine {
   private testSinceEditState: { failed: boolean } | null = null;
   private skips: Skip[] = [];
 
-  constructor(private readonly settings: AdvisorSettings) {}
+  constructor(
+    private readonly settings: AdvisorSettings,
+    private readonly testCommand?: string,
+  ) {}
 
   private has(i: Intervention): boolean {
     return this.settings.interventions.includes(i);
@@ -117,6 +121,13 @@ export class TriggerEngine {
   /** Has the executor changed a file yet? */
   get hasEdited(): boolean {
     return this.edited;
+  }
+
+  /** Record a workspace file modification detected on disk after a shell command. */
+  markExternalEdit(): void {
+    this.edited = true;
+    this.testSinceEditState = null;
+    this.editedThisTurn = true;
   }
 
   /** The latest run of the task's tests since the latest edit: null if none. */
@@ -157,7 +168,7 @@ export class TriggerEngine {
       if (!revert) this.editedThisTurn = true;
       if (obs.name === "edit") this.edits.push(...editPairs(obs));
     }
-    const run = testRun(obs);
+    const run = testRun(obs, this.testCommand);
     const err = obs.isError || run?.failed ? errorSignature(obs.result) : "";
     if (run) {
       if (run.failed) {
@@ -177,7 +188,7 @@ export class TriggerEngine {
     }
     if (err) {
       // A new distinct error from a build or a run is progress; from a read it is not.
-      if (!this.errors.has(err) && (run || (obs.name === "bash" && !readsCode(obs)))) this.progress();
+      if (!this.errors.has(err) && (run || (obs.name === "bash" && !readsCode(obs, this.testCommand)))) this.progress();
       this.errors.set(err, (this.errors.get(err) ?? 0) + 1);
     }
   }
@@ -294,7 +305,15 @@ export class TriggerEngine {
    * `exhausted`), then the reserve for before_done, then the consult rules; the harness
    * triggers' `cooldown_turns` does not apply. A refusal leaves the budget and the counters as
    * they were. */
-  requestConsult(args: { tried?: string; hypothesis?: string } = {}): Decision | Refusal {
+  requestConsult(
+    args: {
+      tried?: string;
+      hypothesis?: string;
+      hypothesis_a?: string;
+      hypothesis_b?: string;
+      local_precedent?: string;
+    } = {},
+  ): Decision | Refusal {
     if (this.consultsUsed < this.settings.max_consults) {
       const refusal = this.checkRules(args);
       if (refusal) return refusal;
@@ -302,7 +321,13 @@ export class TriggerEngine {
     return this.decide({ intervention: "consult", reason: "consult tool", turn: this.turn });
   }
 
-  private checkRules(args: { tried?: string; hypothesis?: string }): Refusal | null {
+  private checkRules(args: {
+    tried?: string;
+    hypothesis?: string;
+    hypothesis_a?: string;
+    hypothesis_b?: string;
+    local_precedent?: string;
+  }): Refusal | null {
     const rules = this.settings.rules;
     const last = this.lastConsultTurn;
     const max = this.settings.max_consults;
@@ -333,15 +358,32 @@ export class TriggerEngine {
           `(${this.ownActions} of ${plural(rules.min_own_actions, "tool call")} so far).`,
       };
     }
-    if (
-      rules.require_hypothesis &&
-      (wordCount(args.tried) < MIN_HYPOTHESIS_WORDS || wordCount(args.hypothesis) < MIN_HYPOTHESIS_WORDS)
-    ) {
-      return {
-        kind: "refused",
-        rule: "require_hypothesis",
-        message: `Say what you tried and what you think the cause is: \`tried\` and \`hypothesis\` need at least ${MIN_HYPOTHESIS_WORDS} words each.`,
-      };
+    if (this.settings.require_two_hypotheses) {
+      if (
+        wordCount(args.hypothesis_a) < MIN_HYPOTHESIS_WORDS ||
+        wordCount(args.hypothesis_b) < MIN_HYPOTHESIS_WORDS ||
+        wordCount(args.local_precedent) < MIN_PRECEDENT_WORDS
+      ) {
+        return {
+          kind: "refused",
+          rule: "require_hypothesis",
+          message:
+            `Provide two competing hypotheses and local precedent: \`hypothesis_a\` and \`hypothesis_b\` need at least ` +
+            `${MIN_HYPOTHESIS_WORDS} words each, and \`local_precedent\` needs at least ${MIN_PRECEDENT_WORDS} words.`,
+        };
+      }
+      return null;
+    }
+    if (rules.require_hypothesis) {
+      const hasLegacy = wordCount(args.tried) >= MIN_HYPOTHESIS_WORDS && wordCount(args.hypothesis) >= MIN_HYPOTHESIS_WORDS;
+      const hasTwo = wordCount(args.hypothesis_a) >= MIN_HYPOTHESIS_WORDS && wordCount(args.hypothesis_b) >= MIN_HYPOTHESIS_WORDS;
+      if (!hasLegacy && !hasTwo) {
+        return {
+          kind: "refused",
+          rule: "require_hypothesis",
+          message: `Say what you tried and what you think the cause is: \`tried\` and \`hypothesis\` need at least ${MIN_HYPOTHESIS_WORDS} words each.`,
+        };
+      }
     }
     return null;
   }

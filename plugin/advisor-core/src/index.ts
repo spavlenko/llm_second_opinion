@@ -9,18 +9,29 @@ export {
   readsCode,
   filesRead,
   callSignature,
+  editLineDelta,
   editsFiles,
   errorLocations,
   errorSignature,
   errorText,
   failingTests,
+  isReproOrTestCommand,
   testRun,
   type TestRun,
   type ToolObservation,
 } from "./observe.js";
-export { MIN_HYPOTHESIS_WORDS, TriggerEngine, type Decision, type Fire, type Refusal, type Skip, type SkipReason } from "./triggers.js";
+export {
+  MIN_HYPOTHESIS_WORDS,
+  MIN_PRECEDENT_WORDS,
+  TriggerEngine,
+  type Decision,
+  type Fire,
+  type Refusal,
+  type Skip,
+  type SkipReason,
+} from "./triggers.js";
 export { CODE_CUT_NOTE, limitCodeBlocks } from "./advice.js";
-export { RoleMap, Redactor, stripCodeBlocks, stripInlineCode, type Role, type RoleMapOptions } from "./redact.js";
+export { extractSkeleton, RoleMap, Redactor, stripCodeBlocks, stripInlineCode, type Role, type RoleMapOptions } from "./redact.js";
 export {
   BRIEF_CUT_MARKER,
   abstractProse,
@@ -47,13 +58,19 @@ export {
   AdvisorSession,
   CONSULT_TOOL,
   CLARIFY_MAX_LINES,
+  FINISH_GATE_MAX,
+  RISK_GATE_MAX,
+  RISK_MAX,
+  localFinishGateMessage,
   parseClarify,
+  riskGateMessage,
   type ClarifyRequest,
   TRUNCATED_MARKER,
   type Advice,
   type AdviceRecord,
   type AdvisorSessionOptions,
   type ConsultArgs,
+  type WorkspaceDiff,
 } from "./session.js";
 export {
   DIFF_CUT,

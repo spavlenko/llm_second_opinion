@@ -94,4 +94,42 @@ describe("observations", () => {
       { path: "/testbed/tests/t.cpp", line: 44 },
     ]);
   });
+
+  it("recognises pytest failures, summary lines, and collection errors even behind tail/tee", () => {
+    const pyFail = [
+      "tests/test_parser.py::TestCodec::test_empty FAILED",
+      "=========================== short test summary info ============================",
+      "FAILED tests/test_parser.py::TestCodec::test_empty - AssertionError: boom",
+      "FAILED tests/test_parser.py::test_unicode - ValueError: bad",
+      "========================= 2 failed, 14 passed in 0.42s =========================",
+    ].join("\n");
+    const run = testRun(bash("/opt/lso/run-tests 2>&1 | tee /tmp/out.log | tail -40", pyFail));
+    expect(run).toEqual({
+      failed: true,
+      failedTests: ["tests/test_parser.py::TestCodec::test_empty", "tests/test_parser.py::test_unicode"],
+      buildFailed: false,
+    });
+
+    const summaryOnly = "=== 1 failed, 9 passed in 0.12s ===";
+    expect(testRun(bash("/opt/lso/run-tests | tail -1", summaryOnly))).toMatchObject({ failed: true, buildFailed: false });
+
+    const passing = "=== 12 passed in 0.35s ===";
+    expect(testRun(bash("/opt/lso/run-tests", passing))).toEqual({ failed: false, failedTests: [], buildFailed: false });
+
+    const collectErr = "ERROR collecting tests/test_mod.py\nSyntaxError: invalid syntax\nInterrupted: 1 error during collection";
+    expect(testRun(bash("/opt/lso/run-tests | tail -20", collectErr))).toMatchObject({ failed: true, buildFailed: true });
+  });
+
+  it("extracts Python and Go locations from tracebacks and test output", () => {
+    const out = [
+      '  File "src/pkg/parser.py", line 88, in parse',
+      "src/pkg/lexer.py:19: AssertionError",
+      "internal/store/cache.go:204: unexpected EOF",
+    ].join("\n");
+    expect(errorLocations(out)).toEqual([
+      { path: "src/pkg/lexer.py", line: 19 },
+      { path: "internal/store/cache.go", line: 204 },
+      { path: "src/pkg/parser.py", line: 88 },
+    ]);
+  });
 });

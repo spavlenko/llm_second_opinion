@@ -3,8 +3,13 @@ import json
 from llm_second_opinion.picker import (
     BASE_DIR,
     LOCAL_CHECK,
+    Group,
     Visible,
+    build_referee_prompt,
+    build_tiebreaker_prompt,
     compose,
+    diff_referee_candidates,
+    parse_referee_pick,
     pick_least_reasoning,
     pick_local,
 )
@@ -85,3 +90,84 @@ def test_compose_leaves_out_groups_with_a_missing_check(tmp_path):
              "executor_reasoning_tokens": 1}
         )  # fmt: skip
     assert compose(tmp_path, rows, 3) == []
+
+
+def test_diff_referee_filters_dedups_and_parses_picks():
+    v0 = Visible(0, False, check(passed=("a", "b", "c")), 200)
+    v1 = Visible(1, False, check(passed=("a", "b", "c")), 150)
+    v2 = Visible(2, False, check(passed=("a", "b")), 50)  # breaks test c
+    g = Group(
+        task="t1",
+        s=0,
+        visible=[v0, v1, v2],
+        patches={0: "diff a\n+foo\n", 1: "diff a\n+bar\n", 2: "diff a\n+baz\n"},
+        resolved={0: False, 1: True, 2: False},
+        base=BASE,
+    )
+    cands = diff_referee_candidates(g)
+    assert {c.seed for c in cands} == {0, 1}
+    # Identical patches collapse to 1 candidate (no referee needed)
+    g_same = Group("t1", 0, [v0, v1], {0: "diff a\n+foo\n", 1: "diff a\n +foo \n"}, {0: True, 1: True}, BASE)
+    assert len(diff_referee_candidates(g_same)) == 1
+
+    prompt = build_referee_prompt("Crash on empty", "+foo", "+bar", cloud_probe="Try empty input ''")
+    assert "<patch_a>" in prompt and "Try empty input ''" in prompt
+    tb = build_tiebreaker_prompt("Crash on empty", "Guard empty", "Return default")
+    assert "Approach A:" in tb and "Approach B:" in tb
+    assert parse_referee_pick("Testing...\n**PICK: B**") == "B"
+    assert parse_referee_pick("PICK: A\nlater\nPICK: b") == "B"
+    assert parse_referee_pick("No decision") is None
+
+
+def test_referee_evidence_digest_and_forced_final_verdict():
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from llm_second_opinion.contracts import ModelEndpoint
+    from llm_second_opinion.referee import force_final_verdict, summarize_referee_evidence
+
+    pi_log = "\n".join(
+        [
+            json.dumps({"type": "tool_execution_start", "toolName": "bash", "args": {"command": "pytest -k edge"}}),
+            json.dumps({"type": "tool_execution_end", "result": {"content": [{"type": "text", "text": "Patch A crashed; Patch B passed"}]}}),
+            json.dumps({"type": "message_end", "message": {"role": "assistant", "content": [{"type": "text", "text": "Patch B handles empty string."}]}}),
+        ]
+    )
+    digest = summarize_referee_evidence(pi_log)
+    assert "pytest -k edge" in digest
+    assert "Patch A crashed; Patch B passed" in digest
+    assert "Patch B handles empty string." in digest
+
+    captured: list[dict] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            captured.append(json.loads(self.rfile.read(length)))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            chunks = [
+                {"choices": [{"delta": {"content": "Patch B avoids the null deref.\n"}}]},
+                {"choices": [{"delta": {"content": "PICK: B\n"}}], "usage": {"prompt_tokens": 10, "completion_tokens": 8}},
+            ]
+            for c in chunks:
+                self.wfile.write(f"data: {json.dumps(c)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+
+        def log_message(self, *_args):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), Handler)
+    th = threading.Thread(target=srv.handle_request, daemon=True)
+    th.start()
+    try:
+        ep = ModelEndpoint(base_url=f"http://127.0.0.1:{srv.server_port}/v1", model="qwen3.8-27b", reasoning_effort="medium")
+        verdict = force_final_verdict(ep.base_url, ep, "Compare A and B", digest)
+    finally:
+        srv.server_close()
+
+    assert parse_referee_pick(verdict) == "B"
+    assert captured and captured[0]["reasoning_effort"] == "low"
+

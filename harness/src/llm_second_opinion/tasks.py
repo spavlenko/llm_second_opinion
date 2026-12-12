@@ -57,6 +57,16 @@ class Task(Strict):
     base_commit: str | None = None
     base_date: str | None = Field(None, description="Commit date of the base commit (ISO 8601).")
     split: Literal["dev", "test"] | None = None
+    grade_in_place: bool = Field(
+        False,
+        description="Grade directly inside the agent's finished container instead of applying "
+        "patch.diff to a fresh container (used for Terminal-Bench 2.0 tasks).",
+    )
+    test_dir: str | None = Field(
+        None,
+        description="Host directory (relative to the manifest or absolute) copied to /tests "
+        "inside the container only at grading time.",
+    )
 
 
 class Dropped(Strict):

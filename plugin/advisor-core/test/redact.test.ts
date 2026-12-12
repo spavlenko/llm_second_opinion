@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Redactor, RoleMap, stripCodeBlocks, stripInlineCode } from "../src/redact.js";
+import { extractSkeleton, Redactor, RoleMap, stripCodeBlocks, stripInlineCode } from "../src/redact.js";
 
 describe("redaction", () => {
   it("prose: code-like tokens become role placeholders, words stay", () => {
@@ -114,5 +114,31 @@ describe("project names in paths", () => {
     expect(roles.sweep("Remove simdjson/*.h and include/simdjson.h").text).toBe(
       "Remove <project_1>/*.h and include/<project_1>.h",
     );
+  });
+});
+
+describe("extractSkeleton (L1.5)", () => {
+  it("keeps declarations and control flow with bodies elided and identifiers mapped", () => {
+    const roles = new RoleMap({ surrogates: true, seed: "test-skeleton" });
+    const r = new Redactor(roles);
+    const py = [
+      "class TokenParser:",
+      "    def parse_value(self, raw_input):",
+      "        secret_buf = raw_input.strip()",
+      "        if check_header(secret_buf):",
+      "            secret_buf = secret_buf[1:]",
+      "            return decode_payload(secret_buf)",
+      "        return None",
+    ].join("\n");
+    const skel = extractSkeleton(py, r);
+    expect(skel).toContain("class ");
+    expect(skel).toContain("def ");
+    expect(skel).toContain("if ");
+    expect(skel).toContain("return None");
+    expect(skel).toContain("...");
+    expect(skel).not.toContain("TokenParser");
+    expect(skel).not.toContain("parse_value");
+    expect(skel).not.toContain("secret_buf");
+    expect(skel).not.toContain("decode_payload");
   });
 });

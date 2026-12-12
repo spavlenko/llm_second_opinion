@@ -14,8 +14,18 @@ import { type AdvisorClientLike, AdvisorClientError, type ChatMessage, type Comp
 import type { AdvisorRunConfig } from "./config.js";
 import type { Intervention, PromptSet } from "./contracts.js";
 import type { EventInput } from "./events.js";
-import { buildOrTestFailure, editsFiles, errorText, readsCode, testRun, type ToolObservation } from "./observe.js";
-import { Redactor, RoleMap } from "./redact.js";
+import {
+  TEST_COMMAND,
+  buildOrTestFailure,
+  editLineDelta,
+  editsFiles,
+  errorText,
+  isReproOrTestCommand,
+  readsCode,
+  testRun,
+  type ToolObservation,
+} from "./observe.js";
+import { extractSkeleton, Redactor, RoleMap } from "./redact.js";
 import { renderTemplate } from "./template.js";
 import { type Decision, TriggerEngine } from "./triggers.js";
 
@@ -78,6 +88,20 @@ export const stuckGate = (failed: number, latest: string): string =>
   `This call was not run: ${failed} of your last ${STUCK_WINDOW} tool calls failed (the latest: ${latest}). ` +
   `Report to the advisor with the \`${CONSULT_TOOL}\` tool before you go on: in \`tried\`, what you are trying to do ` +
   "and the failing command with its output; in `question`, what blocks you. Then continue.";
+/** `risk_gate` (H-check): fires at most RISK_MAX times per run, refusing up to RISK_GATE_MAX
+ * calls per firing until the executor files a two-hypothesis `consult`. */
+export const RISK_MAX = 2;
+export const RISK_GATE_MAX = 3;
+export const FINISH_GATE_MAX = 2;
+export const riskGateMessage = (reason: string): string =>
+  `This call was not run: risk escalation triggered (${reason}). ` +
+  `Call the \`${CONSULT_TOOL}\` tool with two competing hypotheses (\`hypothesis_a\`, \`hypothesis_b\`), ` +
+  "`local_precedent`, and a sharp `question` before continuing.";
+export const localFinishGateMessage = (issues: string[], canConsult: boolean, testCommand = TEST_COMMAND): string =>
+  `Finish check blocked — resolve these local verification gaps before stopping:\n${issues.map((i) => `- ${i}`).join("\n")}\n` +
+  (canConsult
+    ? `Fix and re-run \`${testCommand}\` locally (or call \`${CONSULT_TOOL}\` if you are unsure why it fails).`
+    : `Fix and re-run \`${testCommand}\` locally before finishing.`);
 // Results of calls the session's own gates refused: not failures of the executor's work.
 const REFUSED = /^This (edit was not applied|call was not run)/;
 
@@ -89,6 +113,9 @@ export interface ConsultArgs {
   question: string;
   tried?: string;
   hypothesis?: string;
+  hypothesis_a?: string;
+  hypothesis_b?: string;
+  local_precedent?: string;
 }
 
 /** Advice ready to inject, and the request it answers (for `applied`). */
@@ -120,17 +147,29 @@ export interface AdviceRecord {
   role_map: Record<string, string>;
 }
 
-/** What the advisor may ask for with `clarify`: a file range, or the latest test output. */
-export type ClarifyRequest = { kind: "file"; path: string; start: number; end: number } | { kind: "test_output" };
+/** What the advisor may ask for with `clarify`: a file range, a structural skeleton (L1.5),
+ * or the latest test output. */
+export type ClarifyRequest =
+  | { kind: "file"; path: string; start: number; end: number }
+  | { kind: "skeleton"; path: string }
+  | { kind: "test_output" };
 
-/** The advisor's reply read as a `clarify` request: exactly one line, `FILE <path>:<start>-<end>`
- * or `TEST_OUTPUT` (backticks around it allowed). Anything else is an answer. */
+/** The advisor's reply read as a `clarify` request: exactly one line, `FILE <path>:<start>-<end>`,
+ * `SKELETON <path>`, or `TEST_OUTPUT` (backticks around it allowed). Anything else is an answer. */
 export function parseClarify(reply: string): ClarifyRequest | null {
   const line = reply.trim().replace(/^`+|`+$/g, "").trim();
   if (line.includes("\n")) return null;
   if (/^TEST_OUTPUT$/.test(line)) return { kind: "test_output" };
+  const sk = /^SKELETON\s+(\S+)$/.exec(line);
+  if (sk) return { kind: "skeleton", path: sk[1]! };
   const m = /^FILE\s+(\S+):(\d+)\s*-\s*(\d+)$/.exec(line);
   return m ? { kind: "file", path: m[1]!, start: Number(m[2]), end: Number(m[3]) } : null;
+}
+
+export interface WorkspaceDiff {
+  files: string[];
+  addedLines: number;
+  removedLines: number;
 }
 
 export interface AdvisorSessionOptions {
@@ -141,6 +180,10 @@ export interface AdvisorSessionOptions {
   log?: (record: AdviceRecord) => void;
   /** Milliseconds, for advisor_error latency when the client reports none. */
   now?: () => number;
+  /** Command recognized as the project's test suite (default `/opt/lso/run-tests`). */
+  testCommand?: string;
+  /** Whether `testCommand` exists in this workspace (false for in-place / non-git tasks). */
+  hasTestCommand?: boolean;
 }
 
 export class AdvisorSession {
@@ -177,11 +220,32 @@ export class AdvisorSession {
   private stuckFires = 0;
   /** Calls left to refuse for the current firing; 0 when it is not armed. */
   private stuckBlocks = 0;
+  // H-check v2: unforgeable telemetry, risk-gated escalation, and hard local finish gate.
+  private seenReproRed = false;
+  private reproRedToGreen = false;
+  private postEditTestState: string = "NO_EDITS";
+  private postEditTestFails = 0;
+  private editedFiles = new Set<string>();
+  private totalAddedLines = 0;
+  private totalRemovedLines = 0;
+  private diskEditedFiles = new Set<string>();
+  private diskAddedLines = 0;
+  private diskRemovedLines = 0;
+  private frictionOutcomes: boolean[] = [];
+  private riskFires = 0;
+  private riskBlocks = 0;
+  private riskReason = "";
+  private finishBlocks = 0;
   private policyDone = false;
+
+  readonly testCommand: string;
+  readonly hasTestCommand: boolean;
 
   constructor(private readonly opts: AdvisorSessionOptions) {
     const { advisor, run } = opts.config;
-    this.engine = new TriggerEngine(advisor);
+    this.testCommand = opts.testCommand ?? TEST_COMMAND;
+    this.hasTestCommand = opts.hasTestCommand ?? true;
+    this.engine = new TriggerEngine(advisor, this.testCommand);
     this.prompts = opts.config.prompts;
     this.roles = new RoleMap({
       surrogates: advisor.surrogates && advisor.level !== "L3",
@@ -247,10 +311,19 @@ export class AdvisorSession {
   turnStart(turn: number): void {
     this.engine.turnStart(turn);
     this.turnsSinceReport++;
+    if (
+      this.settings.risk_gate &&
+      this.settings.no_edit_stall_turns > 0 &&
+      !this.engine.hasEdited &&
+      turn >= this.settings.no_edit_stall_turns
+    ) {
+      this.armRisk(`search stall: ${turn} turns without an edit`);
+    }
   }
 
-  /** The executor's own text in a turn (not its tool calls): its findings, for `orient`. */
-  note(text: string, thinking = ""): void {
+  /** The executor's own text in a turn (not its tool calls): its findings, for `orient`,
+   * plus reasoning length for `risk_gate`. */
+  note(text: string, thinking = "", reasoningTokens?: number): void {
     if (thinking.trim()) {
       this.thinking = thinking.trim();
       this.roles.noteText(this.thinking);
@@ -258,19 +331,90 @@ export class AdvisorSession {
     const t = text.trim();
     this.roles.noteText(t);
     if (t) this.notes = [...this.notes, t.length > NOTE_CHARS ? `${t.slice(0, NOTE_CHARS)}…` : t].slice(-NOTES);
+    if (this.settings.risk_gate && this.settings.reasoning_stall_tokens > 0) {
+      const tokens = reasoningTokens ?? (thinking.trim() ? approxTokens(thinking) : 0);
+      if (tokens > this.settings.reasoning_stall_tokens) {
+        this.armRisk(`reasoning stall: ${tokens} reasoning tokens in one turn`);
+      }
+    }
   }
 
-  observe(obs: ToolObservation): void {
+  /** Syncs actual on-disk workspace modifications (e.g. files written via `bash` redirects or
+   * scripts) into telemetry and edit-tracking before or right after `observe`. Returns true if
+   * new disk modifications appeared since the previous sync. */
+  noteWorkspaceDiff(diff: WorkspaceDiff): boolean {
+    let newlyModified = false;
+    for (const f of diff.files) {
+      if (!this.diskEditedFiles.has(f) && !this.editedFiles.has(f)) newlyModified = true;
+      this.diskEditedFiles.add(f);
+    }
+    if (
+      diff.files.length > 0 &&
+      (diff.addedLines !== this.diskAddedLines || diff.removedLines !== this.diskRemovedLines)
+    ) {
+      newlyModified = true;
+    }
+    this.diskAddedLines = diff.addedLines;
+    this.diskRemovedLines = diff.removedLines;
+    if (newlyModified) {
+      this.engine.markExternalEdit();
+      this.editedSinceReport = true;
+      this.postEditTestState = "NOT_RUN";
+      this.reproRedToGreen = false;
+    }
+    return newlyModified;
+  }
+
+  observe(obs: ToolObservation, diskModifiedInCall = false): void {
     this.engine.observe(obs);
     this.roles.noteText(`${JSON.stringify(obs.args)}\n${obs.result}`);
     this.recent = [...this.recent, obs].slice(-RECENT);
-    const run = testRun(obs);
-    if (buildOrTestFailure(obs)) this.lastFailure = obs;
-    if (obs.name === "bash" && !readsCode(obs) && !editsFiles(obs)) this.ranSinceReport = true;
-    if (!REFUSED.test(obs.result)) this.noteOutcome(obs);
+    const run = testRun(obs, this.testCommand);
+    if (buildOrTestFailure(obs, this.testCommand)) this.lastFailure = obs;
+    if (obs.name === "bash" && !readsCode(obs, this.testCommand) && !editsFiles(obs) && !diskModifiedInCall) {
+      this.ranSinceReport = true;
+    }
+    if (!REFUSED.test(obs.result)) {
+      this.noteOutcome(obs);
+      this.noteFriction(obs, run);
+    }
     if (run) {
       this.failedTests = run.failedTests;
       this.lastTestRun = obs;
+      if (this.engine.hasEdited) {
+        this.postEditTestState = run.buildFailed
+          ? "BUILD_FAILED"
+          : run.failed
+            ? `TESTS_FAILED (${run.failedTests.length || "?"} failing)`
+            : "PASS";
+        this.postEditTestFails = run.failed ? this.postEditTestFails + 1 : 0;
+      }
+    }
+    const isShellVerify = !REFUSED.test(obs.result) && !diskModifiedInCall && isReproOrTestCommand(obs, this.testCommand);
+    if (isShellVerify) {
+      const failed = obs.isError || Boolean(run?.failed);
+      if (failed) {
+        this.seenReproRed = true;
+      } else if (this.seenReproRed && this.engine.hasEdited) {
+        this.reproRedToGreen = true;
+      }
+      if (!this.hasTestCommand && !run && this.engine.hasEdited) {
+        this.postEditTestState = failed
+          ? "LOCAL_CMD_FAILED (no harness test script)"
+          : "LOCAL_CMD_OK (verified via shell; no harness test script)";
+        this.postEditTestFails = failed ? this.postEditTestFails + 1 : 0;
+      }
+    }
+    const delta = editLineDelta(obs);
+    if (delta) {
+      this.editedFiles.add(delta.path);
+      this.totalAddedLines += delta.added;
+      this.totalRemovedLines += delta.removed;
+      this.postEditTestState = "NOT_RUN";
+      this.reproRedToGreen = false;
+    } else if (editsFiles(obs)) {
+      this.postEditTestState = "NOT_RUN";
+      this.reproRedToGreen = false;
     }
     const path = typeof obs.args.path === "string" ? obs.args.path : null;
     if (path && !obs.isError && (obs.name === "edit" || obs.name === "write")) {
@@ -280,6 +424,42 @@ export class AdvisorSession {
       this.edits = [...this.edits, { path, text }].slice(-EDITS);
       this.editedSinceReport = true;
     }
+  }
+
+  /** Harness-computed zero-code telemetry block for `{{telemetry}}`. */
+  formatTelemetry(): string {
+    const used = this.engine.consultsUsed;
+    const max = this.settings.max_consults;
+    const left = this.engine.consultsLeft;
+    const win = this.settings.friction_window || 8;
+    const recentFails = this.frictionOutcomes.filter(Boolean).length;
+    const allEdited = new Set([...this.editedFiles, ...this.diskEditedFiles]);
+    const added = Math.max(this.totalAddedLines, this.diskAddedLines);
+    const removed = Math.max(this.totalRemovedLines, this.diskRemovedLines);
+    const reproLine = this.hasTestCommand
+      ? `- Repro Red->Green: ${this.reproRedToGreen ? "YES" : "NO"}`
+      : `- Local shell verification: ${
+          this.reproRedToGreen
+            ? "RED_TO_GREEN"
+            : this.postEditTestState.startsWith("LOCAL_CMD_OK")
+              ? "LAST_CMD_OK (no standalone harness test suite in container)"
+              : this.seenReproRed
+                ? "FAILING_CMD_SEEN (no standalone harness test suite in container)"
+                : "NO_STANDALONE_TEST_SUITE (verify via local commands)"
+        }`;
+    const postEditState =
+      !this.hasTestCommand && this.postEditTestState === "NOT_RUN"
+        ? "NOT_RUN_SINCE_LAST_EDIT (no standalone harness test suite in container)"
+        : !this.hasTestCommand && this.postEditTestState === "NO_EDITS"
+          ? "NO_WORKSPACE_EDITS_YET (no standalone harness test suite in container)"
+          : this.postEditTestState;
+    return [
+      `- Turn / budget: turn ${this.engine.turn}, ${used}/${max} consults used (${left} left)`,
+      reproLine,
+      `- Latest post-edit check: ${postEditState}`,
+      `- Diff footprint: ${allEdited.size} file(s) edited (+${added} / -${removed} lines)`,
+      `- Recent friction: ${recentFails}/${Math.min(this.frictionOutcomes.length, win)} recent tool calls failed; consecutive post-edit test failures: ${this.postEditTestFails}`,
+    ].join("\n");
   }
 
   private context(intervention: Intervention): BriefContext {
@@ -294,6 +474,7 @@ export class AdvisorSession {
       notes: this.notes,
       thinking: this.thinking,
       edits: this.edits,
+      telemetry: this.formatTelemetry(),
     };
   }
 
@@ -398,6 +579,65 @@ export class AdvisorSession {
     return stuckGate(this.failures.filter(Boolean).length, this.latestFailure);
   }
 
+  private armRisk(reason: string): void {
+    const spare = this.engine.consultsLeft - this.engine.reserved;
+    if (this.riskBlocks || this.riskFires >= RISK_MAX || spare <= 0) return;
+    this.riskFires++;
+    this.riskBlocks = RISK_GATE_MAX;
+    this.riskReason = reason;
+  }
+
+  private noteFriction(obs: ToolObservation, run: ReturnType<typeof testRun>): void {
+    const win = this.settings.friction_window || 8;
+    const failed = obs.isError || Boolean(run?.failed);
+    this.frictionOutcomes = [...this.frictionOutcomes, failed].slice(-win);
+    if (!this.settings.risk_gate) return;
+    const recentFails = this.frictionOutcomes.filter(Boolean).length;
+    if (this.settings.friction_failures > 0 && recentFails >= this.settings.friction_failures) {
+      this.armRisk(`execution friction: ${recentFails} of the last ${win} tool calls failed`);
+    }
+    if (
+      run?.failed &&
+      this.engine.hasEdited &&
+      this.settings.post_edit_test_failures > 0 &&
+      this.postEditTestFails + 1 >= this.settings.post_edit_test_failures
+    ) {
+      this.armRisk(`repeated test failures: ${this.postEditTestFails + 1} consecutive failed post-edit test runs`);
+    }
+  }
+
+  /** `risk_gate`: refuses non-consult tool calls when a stall or friction trigger armed it. */
+  riskGate(): string | null {
+    if (!this.riskBlocks) return null;
+    this.riskBlocks--;
+    return riskGateMessage(this.riskReason);
+  }
+
+  /** `local_finish_gate`: replaces prose `closing_report`. Allows immediate $0 finish when
+   * post-edit tests pass cleanly and a repro transitioned Red->Green; otherwise blocks stop. */
+  localFinishGate(stopping: boolean): string | null {
+    if (!this.settings.local_finish_gate || !stopping) return null;
+    if (this.finishBlocks >= FINISH_GATE_MAX) return null;
+    const issues: string[] = [];
+    if (!this.engine.hasEdited) {
+      issues.push("No files have been edited yet.");
+    } else {
+      if (this.postEditTestState === "NOT_RUN") {
+        issues.push(`\`${this.testCommand}\` has not been run since your last edit.`);
+      } else if (this.postEditTestState === "BUILD_FAILED") {
+        issues.push(`The latest \`${this.testCommand}\` failed to build or collect tests.`);
+      } else if (this.postEditTestState.startsWith("TESTS_FAILED")) {
+        issues.push(`The latest \`${this.testCommand}\` still has failing tests (${this.postEditTestState}).`);
+      }
+      if (!this.reproRedToGreen) {
+        issues.push("No failing reproduction or test transitioned Red -> Green after your latest edit.");
+      }
+    }
+    if (!issues.length) return null;
+    this.finishBlocks++;
+    return localFinishGateMessage(issues, this.consultEnabled && this.engine.consultsLeft > 0, this.testCommand);
+  }
+
   /** Is this call one that changes files (so `beforeEdit` applies)? */
   isEdit(name: string, args: Record<string, unknown>): boolean {
     return editsFiles({ name, args, result: "", isError: false });
@@ -417,7 +657,11 @@ export class AdvisorSession {
    * `budget_exhausted` the first time the budget does) and uses up nothing. */
   async consultTool(args: ConsultArgs, signal?: AbortSignal): Promise<{ text: string; advice: Advice | null }> {
     this.renderPolicy();
-    this.roles.noteText([args.question, args.tried, args.hypothesis].filter(Boolean).join("\n"));
+    this.roles.noteText(
+      [args.question, args.tried, args.hypothesis, args.hypothesis_a, args.hypothesis_b, args.local_precedent]
+        .filter(Boolean)
+        .join("\n"),
+    );
     const decision = this.engine.requestConsult(args);
     if (decision.kind === "refused") {
       this.opts.emit({ type: "consult_refused", reason: decision.rule, turn: this.engine.turn });
@@ -435,9 +679,20 @@ export class AdvisorSession {
     this.turnsSinceReport = 0;
     this.failures = [];
     this.stuckBlocks = 0;
+    this.frictionOutcomes = [];
+    this.postEditTestFails = 0;
+    this.riskBlocks = 0;
+    this.riskReason = "";
     const advice = await this.onDecision(
       decision,
-      { question: args.question, tried: args.tried, hypothesis: args.hypothesis },
+      {
+        question: args.question,
+        tried: args.tried,
+        hypothesis: args.hypothesis,
+        hypothesis_a: args.hypothesis_a,
+        hypothesis_b: args.hypothesis_b,
+        local_precedent: args.local_precedent,
+      },
       signal,
     );
     if (advice) return { text: advice.text, advice };
@@ -457,7 +712,7 @@ export class AdvisorSession {
 
   private async onDecision(
     decision: Decision | null,
-    words: Pick<BriefRequest, "question" | "tried" | "hypothesis">,
+    words: Pick<BriefRequest, "question" | "tried" | "hypothesis" | "hypothesis_a" | "hypothesis_b" | "local_precedent">,
     signal?: AbortSignal,
   ): Promise<Advice | null> {
     if (!decision) return null;
@@ -503,6 +758,8 @@ export class AdvisorSession {
     let body: string;
     if (ask.kind === "file") {
       body = this.fileExcerpt(ask, r);
+    } else if (ask.kind === "skeleton") {
+      body = this.fileSkeleton(ask, r);
     } else {
       const run = this.lastTestRun;
       if (!run) body = "The tests have not been run yet.";
@@ -513,9 +770,27 @@ export class AdvisorSession {
         body = verbatim ? tail : r.prose(tail);
       }
     }
-    const what = ask.kind === "file" ? "the file excerpt" : "the latest test output";
+    const what =
+      ask.kind === "file"
+        ? "the file excerpt"
+        : ask.kind === "skeleton"
+          ? "the structural skeleton"
+          : "the latest test output";
     const text = `Here is ${what} you asked for:\n\n${body}\n\nNow answer the question in the brief.`;
     return verbatim ? text : this.roles.sweep(text).text;
+  }
+
+  private fileSkeleton(ask: Extract<ClarifyRequest, { kind: "skeleton" }>, r: Redactor): string {
+    const level = this.settings.level;
+    const verbatim = level === "L3";
+    const path = verbatim ? ask.path : this.roles.restore(ask.path);
+    const unavailable = "That file is not available.";
+    if (path.startsWith("/") || path.split("/").includes("..")) return unavailable;
+    const content = this.opts.readFile?.(path) ?? null;
+    if (content === null) return unavailable;
+    const skel = extractSkeleton(content, r, CLARIFY_MAX_LINES);
+    const body = skel || "[no declarations or control-flow headers found]";
+    return `${verbatim ? path : r.file(path)} (skeleton)\n${body}`;
   }
 
   private fileExcerpt(ask: Extract<ClarifyRequest, { kind: "file" }>, r: Redactor): string {

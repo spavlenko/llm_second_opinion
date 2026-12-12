@@ -188,6 +188,12 @@ importers:
         specifier: ^8.20.0
         version: 8.20.0
 
+  mcp-server:
+    dependencies:
+      '@llm-second-opinion/advisor-core':
+        specifier: workspace:*
+        version: link:../advisor-core
+
   pi-binding:
     dependencies:
       '@llm-second-opinion/advisor-core':

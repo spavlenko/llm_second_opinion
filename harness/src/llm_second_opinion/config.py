@@ -37,6 +37,14 @@ _LATER_ADVISOR_DEFAULTS = {
     "experiment_report": False,
     "come_back_turns": 0,
     "stuck_report": False,
+    "risk_gate": False,
+    "reasoning_stall_tokens": 12000,
+    "no_edit_stall_turns": 15,
+    "friction_window": 8,
+    "friction_failures": 3,
+    "post_edit_test_failures": 2,
+    "local_finish_gate": False,
+    "require_two_hypotheses": False,
 }
 _DOTENV_LINE = re.compile(r"^\s*(?:export\s+)?(\w+)\s*=\s*(.*?)\s*$")
 

@@ -115,7 +115,22 @@ it and runs the test suite (a few minutes)."""
 assert BUILD_NOTE in PROMPT
 
 
+# Prompt used for in-place terminal / systems tasks (e.g. Terminal-Bench 2.0) that are not
+# git repositories with `/opt/lso/run-tests`. Keeps `<issue>` so the advisor plugin parses it.
+TERMINAL_PROMPT = """\
+Complete the task below in {workdir} (your working directory).
+
+Follow every requirement carefully and verify your solution locally before stopping.
+
+<issue>
+{problem_statement}
+</issue>
+"""
+
+
 def task_prompt(task: Task) -> str:
+    if task.grade_in_place:
+        return TERMINAL_PROMPT.format(workdir=task.workdir, problem_statement=task.problem_statement)
     prompt = PROMPT.format(workdir=task.workdir, problem_statement=task.problem_statement)
     if task.environment:
         prompt = prompt.replace(BUILD_NOTE, task.environment.strip(), 1)
@@ -217,10 +232,17 @@ class PiAdapter:
     # --- run -------------------------------------------------------------------------
 
     def run(
-        self, box: Container, task: Task, config: RunConfig, limits: Limits, env: dict[str, str]
+        self,
+        box: Container,
+        task: Task,
+        config: RunConfig,
+        limits: Limits,
+        env: dict[str, str],
+        *,
+        prompt_override: str | None = None,
     ) -> AgentResult:
         start = time.monotonic()
-        box.write(f"{RUN_DIR}/prompt.md", task_prompt(task))
+        box.write(f"{RUN_DIR}/prompt.md", prompt_override if prompt_override is not None else task_prompt(task))
         installed = box.exec(INSTALL_RUN_TESTS)
         if installed.exit_code != 0:
             raise RuntimeError(f"installing run-tests failed: {installed.output.strip()}")
@@ -240,6 +262,8 @@ class PiAdapter:
             "LSO_TIMELINE": f"{RUN_DIR}/timeline.jsonl",
             "LSO_NUDGE_LOG": f"{RUN_DIR}/nudges.jsonl",
         }
+        if task.grade_in_place:
+            pi_env["LSO_GRADE_IN_PLACE"] = "1"
         advisor = config.advisor is not None and config.advisor_model is not None
         if advisor:
             pi_env |= {
@@ -270,7 +294,7 @@ class PiAdapter:
         # completed ones, as the extension did.
         turns = limit.get("turns") or sum(e.get("type") == "turn_end" for e in events)
         result = AgentResult(
-            diff=workspace_diff(box, task.workdir),
+            diff="" if task.grade_in_place else workspace_diff(box, task.workdir),
             exit_reason=reason,
             agent=AgentInfo(name=self.name, version=self.version),
             turns=turns,

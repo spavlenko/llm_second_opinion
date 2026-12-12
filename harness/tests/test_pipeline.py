@@ -10,7 +10,16 @@ from llm_second_opinion.pipeline import multi_swe_bench
 from llm_second_opinion.pipeline.candidates import Candidate, CandidateSet, Records
 from llm_second_opinion.pipeline.images import checkout, ensure_commit, load_recipe
 from llm_second_opinion.pipeline.multi_swe_bench import Dataset, import_candidates, to_candidate
-from llm_second_opinion.pipeline.validate import Rejected, derive, freeze, split, validate
+from llm_second_opinion.pipeline.validate import (
+    Rejected,
+    derive,
+    freeze,
+    gold_patch_scope,
+    hygiene_check,
+    is_pure_test_patch,
+    split,
+    validate,
+)
 from llm_second_opinion.runtime import ExecResult
 from llm_second_opinion.tasks import Manifest, Task, TestLists
 from llm_second_opinion.testlogs import ctest
@@ -257,6 +266,26 @@ def test_validate_drops_when_gold_does_not_apply(tmp_path):
         candidate(), BUILD, Runtime("", ""), tmp_path, runs=2, timeout_s=60, cpus=1, memory_gb=1
     )
     assert (record["status"], record["reason"]) == ("dropped", "gold_patch_failed")
+
+
+def test_hygiene_gates_pure_test_patch_and_scope():
+    impure = (
+        "diff --git a/src/helper.cpp b/src/helper.cpp\n--- a/src/helper.cpp\n+++ b/src/helper.cpp\n@@ -1 +1 @@\n+int x;\n"
+        "diff --git a/tests/test_a.cpp b/tests/test_a.cpp\n--- a/tests/test_a.cpp\n+++ b/tests/test_a.cpp\n@@ -1 +1 @@\n+int y;\n"
+    )
+    assert is_pure_test_patch(impure) == (False, ["src/helper.cpp"])
+    pure = "diff --git a/tests/test_a.py b/tests/test_a.py\n--- a/tests/test_a.py\n+++ b/tests/test_a.py\n@@ -1 +1 @@\n+assert 1\n"
+    assert is_pure_test_patch(pure) == (True, [])
+
+    tiny_gold = "diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
+    assert gold_patch_scope(tiny_gold) == (1, 2)
+    assert hygiene_check(candidate(gold_patch=tiny_gold, test_patch=pure))[0] == "trivial_gold_patch"
+
+    multi_file_gold = (
+        "diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n+x = 2\n"
+        "diff --git a/src/b.py b/src/b.py\n--- a/src/b.py\n+++ b/src/b.py\n@@ -1 +1 @@\n+y = 3\n"
+    )
+    assert hygiene_check(candidate(gold_patch=multi_file_gold, test_patch=pure)) is None
 
 
 def test_split_is_stratified_and_deterministic():
