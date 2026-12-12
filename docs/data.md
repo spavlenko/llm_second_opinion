@@ -10,6 +10,9 @@ ignored); published separately.
 - `atcoder-pilot`: the ledger, patches and grades only. The statements belong to AtCoder and
   are left out; `analysis/atcoder/` rebuilds the tasks (scraper, image, grader).
 - Left out: the console logs (`run.log`), which held a session header value.
+- Study 2 runs (`tb2-dev`, `tb2-final`, `tb2-final-self`, `shootout-v2*`, `py2026-*`,
+  `swebench-pro-dev`, `studio-check`, and `final-offline/diff-referee`) are not in this archive
+  yet; they are on the laptop under `runs/`.
 - Secrets audit (2026-10-18): no `.env` value in the archive, in the tracked files, or in the
   git history.
 

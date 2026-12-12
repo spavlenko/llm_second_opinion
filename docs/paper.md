@@ -1,6 +1,7 @@
 # A Second Opinion Without the Code: A Cloud Advisor for a Local Coding Agent
 
-Draft, 2026-10-20. Every number comes from [results-final.md](results-final.md), which
+Draft, 2026-10-20; section 11, an addendum on Study 2, added 2026-12-12 from
+[study2-results.md](study2-results.md). Every Study 1 number comes from [results-final.md](results-final.md), which
 `analysis/results.py` generates from the run ledgers, or from
 [results-followup.md](results-followup.md) (`analysis/followup.py`, exploratory analyses on the
 same logs).
@@ -329,3 +330,41 @@ full agent (A4) used about 0.33M tokens per item on the Python tasks, about 25 t
   rebuilds its input `analysis/exposure.csv`.
 - Run data: [data.md](data.md) describes the archive (ledgers, patches, grades, transcripts)
   and how to rebuild the results from it with `LSO_RUNS`.
+
+## 11. Addendum: Study 2 (December 2026)
+
+Study 2 took up four items of section 9 with a new cohort, not pooled with the runs above.
+Details and the per-item checks are in [study2-results.md](study2-results.md).
+
+- **Less endorsement.** A new policy, H-check, consults only on a trigger (a reasoning stall,
+  a burst of failed commands, failed tests after an edit). The advisor is told never to confirm
+  and never to choose a design without local precedent; a local finish gate replaces the
+  closing review. The advisor is GLM-5.3 through OpenRouter. A control arm, H-self, runs the
+  same protocol with the executor as its own critic.
+- **New tasks.** Terminal-Bench 2 Verified, rebuilt to run offline: 18 `dev` and 24 `test`
+  tasks. Post-cutoff Python repositories (SWE-rebench, January to March 2026) and recent
+  SWE-bench Pro Ansible tasks were also built, but Qwen 27B alone solved 10 of 13 and 13 of 14
+  of their `dev` tasks, which left too little room to measure help.
+- **Pre-registered result.** On the 24 `test` tasks with 2 seeds, A0 resolved 30 of 48, H-self
+  27 and H-check 26. H-check against A0: −8.3 pt, 95% CI −20.8..+6.2, McNemar p = 0.34;
+  against H-self: −2.1 pt, p = 1.0. The `dev` pilot had shown 8, 9 and 11 of 18. As in Study 1,
+  the `dev` gain did not hold on `test`. A plugin bug told the advisor that no files had been
+  edited in 28 of 35 `test` briefs. On the 15 items where every brief had it, H-check and A0
+  both resolved 4, so the bug does not account for the result.
+- **A weaker executor.** Nemotron 3.5 Lightning 30B-A3B (3B active) on the 20 Python `dev`
+  tasks: A0 5, H-self 4, H-check 3. The advisor won no task the executor lost alone. This is
+  `dev` data with one seed.
+- **Re-identification.** On 12 C++ `dev` tasks, the issue text alone lets the advisor name the
+  repository 86–100% of the time; the scrubbed briefs raised file top-1 from 0.43 to 0.71
+  (n = 7). No Study 2 brief held verbatim source code.
+- **A local referee (exploratory).** On the 63 Study 1 `test` pairs, the local Qwen 27B built
+  and tested both patches and picked one: 25 resolved against 22 for A0 and 21 for H-case-back,
+  right on 9 of the 11 pairs where exactly one patch resolved (+4 / −1 against A0, p = 0.38).
+  It draws on two rollouts per task, so the comparison it still needs is the same referee
+  over two runs of A0.
+
+Taken together, a code-free advisor consulted mid-run did not beat the executor alone on
+either pre-registered `test` split, with two advisors (Kimi K3 in Study 1, GLM-5.3 in Study
+2), two policies and two task families. Kimi K3.1 ran H-check only in a 12-task `dev` pilot
+(6 of 12). Section 8's limits on sample size still apply: the Study 2 `test` CI is about
+±14 pt, and only Qwen 27B ran on `test`.

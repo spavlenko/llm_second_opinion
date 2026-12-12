@@ -365,19 +365,22 @@ Studio serves the models.
   - [x] Speed and prompt-cache hit rate at parallel 1, 2, 3, 4 (P=1 199 tok/s, P=4 178 tok/s/stream = 713 tok/s agg, 98.9–99.4% cache hit)
   - [x] `wall_minutes` = 40 × (297.2 / 156.8) ≈ 75, fixed before any batch run
   - [x] Executor check: A0 on 35 `dev` tasks × 2 seeds of `facts-dev` (`studio-check`): **38/70 (54.3%)** vs old **39/70 (55.7%)**, 95.3% cache hit, 0 failed calls, `finished=64, turn_limit=6`
-  - [ ] Laptop-tier executor: Qwen3.5 9B served the same way (deferred until after 27B shootout)
+  - [ ] ~~Laptop-tier executor: Qwen3.5 9B~~ (not run; replaced by Nemotron 30B-A3B after Qwen3.5 2B and Gemma 4 12B failed screening, 2026-12-12)
 - [ ] Phase 1 — results from the Study 1 logs
-  - [x] 1A `diff-referee` mode in `picker.py` + `referee.py` (`bench referee`): run on stored `final-offline` (63 pairs) -> **24/63 (38.1%)** vs A0 22, H 21, LocalFilter 21, Kimi verdict 23 (Oracle 27); **5/5 (100%)** on non-fallback discordant verdicts, 8/11 discordant overall (`runs/final-offline/diff-referee.csv`). (`holdout-offline` 80 pairs + `L-best2` control queued next.)
+  - [x] 1A `diff-referee` mode in `picker.py` + `referee.py` (`bench referee`): run on stored `final-offline` (63 pairs) -> v1 **24/63 (38.1%)** vs A0 22, H 21, LocalFilter 21, Kimi verdict 23 (Oracle 27); 8/11 discordant (`runs/final-offline/diff-referee-v1.csv`)
+  - [x] 1A v2 with a forced final verdict: **25/63**, 9/11 discordant, +4/−1 against A0 (p = 0.38, CI −1.6..+12.7); 2 pairs skipped for a missing image (`runs/final-offline/diff-referee.csv`)
+  - [ ] 1A `L-best2` control: the same referee over two A0 rollouts (needs a second A0 seed on `final-offline`); without it the referee's gain cannot be credited to the advisor run
+  - [ ] 1A DiffReferee on `holdout-offline` (80 pairs)
   - [ ] 1B Second rater, blind to the arm and the outcome, on the 27 discordant pairs and the 163
         closing verdicts; Cohen's kappa
   - [ ] 1B Re-identification probe (`bench score --probe`) on the 502 briefs, against the floor
 - [ ] Phase 2 — new task set and test hygiene
   - [x] 2A Plugin reads pytest failures (`observe.ts`)
-  - [ ] 2B Post-cutoff repository tasks (SWE-rebench V2 or SWE-bench Pro), 60–80 tasks, `dev` and
+  - [x] 2B Post-cutoff repository tasks: `rebench-2026-py-v2` (45 Python tasks, 20 `dev` / 25 `test`) and `swebench-pro-ansible-v1` (14 tasks); both too easy for Qwen 27B (A0 10/13 and 13/14 on `dev`). Originally: SWE-rebench V2 or SWE-bench Pro, 60–80 tasks, `dev` and
         `test` split once; four admission gates in the pipeline: no visible test that fails on
         the gold patch, no unstated interface or exact error text, a pure test patch, a
         non-trivial gold patch with tests under 30 s
-  - [ ] 2C Optional second domain: Terminal-Bench debugging subset (30–40 tasks),
+  - [x] 2C Second domain: Terminal-Bench 2 Verified (`tb2-verified-v2`, 42 tasks, 18 `dev` / 24 `test`), validated offline; became the confirmatory set. Originally: Terminal-Bench debugging subset (30–40 tasks),
         `grade_mode: container`
 - [x] Phase 3 — help policy v2 (`H-check`), one plugin bundle build before phase 4
   - [x] 3.1 Consult on a trigger (reasoning stall, failed-command burst, failed tests after an
@@ -386,10 +389,14 @@ Studio serves the models.
   - [x] 3.3 Two-hypothesis consult tool and the `prompts/check` advisor prompt (no confirmations,
         no design choice without local precedent)
   - [x] 3.4 Optional: `H-skeleton` (declarations and control flow with surrogate names)
-- [ ] Phase 4 — advisor choice and tuning on `dev`
-  - [ ] Advisor shootout on 12 `dev` tasks: A0, `H-code` with GLM-5.3, `H-code` with Kimi K3.1 Pro
-  - [ ] Tune `H-check` on 20–25 `dev` tasks × 2 seeds (trigger rate 45–65%, no lost A0 wins)
-- [ ] Phase 5 — pre-registered run on the unseen `test` split, 30–40 tasks × 3 seeds, both
+- [x] Phase 4 — advisor choice and tuning on `dev` (done in a different form)
+  - [x] Advisor pilot on 12 C++ `dev` tasks (`shootout-v2`, `-kimi`, `-self`): H-check 7/11, H-skeleton 8/12, H-code 5/12 (GLM-5.3), H-check 6/12 (Kimi K3.1); all within noise of the 44% A0 mean; GLM-5.3 kept. H-code was run with GLM only.
+  - [x] `tb2-dev` matched pilot in place of tuning: A0 8/18, H-self 9/18, H-check 11/18 (1 seed). Did not hold on `test`.
+- [x] Phase 5, reduced (2026-12-07, see spec decision log): `tb2-final`, 24 `test` tasks × 2 seeds, Qwen 27B only, A0 / H-self / H-check: **30 / 27 / 26 of 48**, no significant difference ([study2-results.md](study2-results.md)). 28 of 35 H-check briefs carried the edit-telemetry bug, which does not explain the null
+  - [x] Nemotron 30B-A3B on `py2026` `dev` (20 tasks, 1 seed): A0 5, H-self 4, H-check 3
+  - [ ] Rerun `tb2-final` H-check and H-self with the telemetry fix (new pre-registration)
+  - [ ] Optional: the `rebench-2026-py-v2` `test` split (25 tasks) with Nemotron, pre-registered
+- [ ] ~~Phase 5 as planned~~ — pre-registered run on the unseen `test` split, 30–40 tasks × 3 seeds, both
       executors: A0, L-best2, `H-self` ($0 self-critic control), `H-check`,
       `DiffReferee(A0, H-check)` (plus disagreement-only cloud tie-breaker), `H-code`, and one
       seed of `H-check` with a second advisor
@@ -402,3 +409,7 @@ Studio serves the models.
         code only.
   - [x] The cloud provider: OpenRouter (`https://openrouter.ai/api/v1`, pinned provider and dated
         model IDs), with `GLM-5.3` primary and `Kimi K3.1 Pro` for shootout + 1-seed transfer.
+- [ ] Write-up after Study 2
+  - [x] `study2-results.md` corrected (2026-12-12); spec decision log, README status and the paper addendum updated
+  - [ ] Archive the Study 2 runs like the October archive (`docs/data.md`)
+  - [ ] Merge `data-fixes` into `main`

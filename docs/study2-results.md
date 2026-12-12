@@ -1,81 +1,192 @@
-# Study 2 Results — Privacy-Preserving Blind Falsifier (`H-check`) & Local `DiffReferee`
+# Study 2 results: a check-only advisor, and a local referee
 
-**Date:** 2026-12-12  
-**Hardware:** Local Mac Studio (M5 Ultra, 256 GB unified memory, TensorFold 1.4.1 Metal) + Docker Desktop offline containers (`--network=none`; only local metering proxy reachable).  
-**Primary Executor:** `Qwen3.8-27B-MLX-4bit` + `DFlash2` (`160k` context)  
-**Small-Active Executor (H2):** `NVIDIA-Nemotron-3.5-Lightning-30B-A3B-MLX-4bit` (`3B` active params, `485 tok/s`, `97.3%` prompt cache)  
-**Cloud Advisors:** `z-ai/glm-5.3` (`$0.07/M` in, `$1.40/M` out) and `moonshotai/kimi-k3.1-pro` (`$0.25/M` in, `$8.10/M` out) via OpenRouter.
+Date: 2026-12-12 (corrected the same day; see "Corrections" at the end).
 
----
+Hardware: a Mac Studio (M5 Ultra, 256 GB) serves the local models through TensorFold 1.4.1;
+the harness and Docker run on the laptop, with every task container offline (`--network=none`,
+only the local metering proxy reachable).
 
-## Executive Verdict
+Models:
 
-Across **two held-out confirmatory test sets** (Study 1 `final-offline`, `n=63` C++ SWE-bench tasks; Study 2 `tb2-final`, `n=48` unseen Terminal-Bench 2.0 runs) plus a **small-active-param capability-gap smoke test** (`py2026-nemotron-dev`, `n=20` post-cutoff 2026 Python git repos):
+- Executor: Qwen3.8 27B (TensorFold MLX 4-bit, DFlash2, 160k context), the same model as in
+  Study 1.
+- Small executor (H2 only): NVIDIA Nemotron 3.5 Lightning 30B-A3B (MLX 4-bit, 3B active
+  parameters, 485 tok/s, 97% prompt-cache hits).
+- Cloud advisor: GLM-5.3 through OpenRouter ($0.07 in, $1.40 out per million tokens). Kimi
+  K3.1 Pro ($0.25 / $8.10) ran in one 12-task `dev` pilot only.
 
-1. **Mid-trajectory zero-code blind prose advice (`H-check` L1) never beat `A0` solo** — and never beat a strictly matched `$0` local self-critic (`H-self`) — regardless of benchmark, executor tier (`27B` dense vs `3B`-active MoE), or cloud advisor (`Kimi` vs `GLM-5.3`).
-2. **Post-hoc local `DiffReferee` v2 (100% local, `$0` cloud, `0%` code exposure) DID cleanly beat `A0`:** on Study 1's held-out `final-offline` (`n=63`), `DiffReferee` reached **`25/63 (39.7%)`** vs `A0` `22/63 (34.9%)` (**`+4.8 pp`**), `H-case-back` `21/63 (33.3%)`, and `LocalFilter` `21/63 (33.3%)`, winning **`9/11 (81.8%)`** discordant pairs with `0` fallbacks.
-3. **Privacy scrubber held 0% verbatim leakage at scale:** across **65/65** `H-check` briefs (`tb2-dev`, `tb2-final`, `py2026-nemotron-dev`), `bench exposure` measured `0` verbatim source spans, `0` fenced code blocks, and `0` output-code lines (`role_map_leaks = 0`, `probe_repo_top1 = 0.000` on TB2). On memorized public C++ repos, however, scrubbed executor prose still lifted advisor re-ID (`file_top1` `0.429 → 0.714`) above the issue-only floor.
+## Summary
 
----
+Study 2 changed the help policy (H-check: consult on a trigger, the advisor only tries to
+falsify, no confirmations, no design choices without local precedent), the advisor (GLM-5.3),
+and the tasks (Terminal-Bench 2 and post-cutoff Python). It added H-self, the same protocol
+with the local model as its own critic, to separate the protocol's effect from the cloud
+model's.
 
-## 1. Pre-Registered Confirmatory Result: Terminal-Bench 2.0 Verified (`tb2-final`)
+1. On the pre-registered Terminal-Bench 2 `test` split, H-check did not beat the executor
+   alone (26/48 against 30/48, p = 0.34) nor the local self-critic (26/48 against 27/48,
+   p = 1.0). All three arms tie on the medium tasks (22/30); the differences are on the hard
+   ones, and none is significant.
+2. With a much weaker executor (Nemotron, 3B active) on post-cutoff Python `dev` tasks, the
+   order was the same: A0 5/20, H-self 4/20, H-check 3/20. Small and `dev` only.
+3. A local referee that picks between two patches already on disk (DiffReferee v2) chose the
+   better patch in 9 of 11 pairs where exactly one was right, and resolved 25/63 on Study 1's
+   `test` run against 22/63 for A0. That is +4.8 pt but not significant (+4/−1 against A0,
+   p = 0.38, 95% CI −1.6..+12.7), and it uses two rollouts per task, so its fair baseline is
+   a local best-of-two, which has not been run.
+4. No brief carried verbatim source code (0 of 65 briefs), but on well-known C++ repositories
+   the scrubbed prose still helped the advisor name the file (top-1 0.43 → 0.71, n = 7).
 
-* **Manifest:** `tasks/manifests/tb2-verified-v2.yaml` (`split: test` = **24 completely unseen tasks**: `9 hard`, `15 medium`, `seeds: 2` = **48 paired items/arm**, 144/144 items done, `0` errors, `0` crashes, 100% offline).
-* **Locked strictly matched configs:** `45m / 100t`, `120k/110k`, `no_edit_stall_turns: 25`, `max_consults: 6`, `max_answer_tokens: 16000`, `local_finish_gate: false`.
+Across Study 1 (Kimi K3, C++) and Study 2 (GLM-5.3, Terminal-Bench 2), a code-free advisor
+consulted mid-run did not beat the executor alone on any pre-registered `test` split. Kimi
+K3.1 with the H-check policy was only run in the 12-task `dev` pilot, so Study 2 does not
+show that the result holds for every advisor.
 
-| Arm | Overall (`n=48`) | `hard` (`n=18`) | `medium` (`n=30`) | `pass@2` (`s0 ∪ s1`) | Avg Time | Consulted | Advisor Out Tokens | Cloud Cost |
+## 1. Pre-registered result: Terminal-Bench 2 (`tb2-final`)
+
+The `test` split of `tasks/manifests/tb2-verified-v2.yaml` is 24 tasks never used for tuning
+(9 hard, 15 medium), run with 2 seeds: 48 paired items per arm, 144 items in all, no errors,
+fully offline. The configs were locked on 2026-12-07 and match the `tb2-dev` pilot: 45 minutes
+and 100 turns, 120k context and 110k output, `no_edit_stall_turns` 25, at most 6 consults,
+`max_answer_tokens` 16000, no local finish gate.
+
+| Arm | All (48) | Hard (18) | Medium (30) | Either seed (24 tasks) | Mean time | Consulted | Advisor output tokens | Cloud cost |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`A0`** (`Qwen3.8-27B` solo) | **30/48 (62.5%)** | **8/18 (44.4%)** | **22/30 (73.3%)** | **17/24 (70.8%)** | 914s | 0/48 | 0 | $0 |
-| **`H-self`** (`Qwen3.8-27B` L1 self-critic) | **27/48 (56.2%)** | **5/18 (27.8%)** | **22/30 (73.3%)** | 15/24 (62.5%) | 1,103s | 20/48 | 316,844 | $0 |
-| **`H-check`** (`z-ai/glm-5.3` L1 cloud) | **26/48 (54.2%)** | **4/18 (22.2%)** | **22/30 (73.3%)** | 15/24 (62.5%) | 961s | 21/48 | **44,089** | **$0.0657** |
+| A0 (Qwen alone) | 30 (62.5%) | 8 | 22 | 17 (70.8%) | 914 s | — | — | $0 |
+| H-self (Qwen as its own critic) | 27 (56.2%) | 5 | 22 | 15 (62.5%) | 1,103 s | 20/48 | 316,844 | $0 |
+| H-check (GLM-5.3, L1) | 26 (54.2%) | 4 | 22 | 15 (62.5%) | 961 s | 21/48 | 44,089 | $0.066 |
 
-* **Paired statistics (10k task-clustered bootstrap 95% CI, exact two-sided McNemar):**
-  * `H-check` vs `A0`: **`-8.3 pp`** (CI `[-20.8, +6.2] pp`, `p = 0.344`, discordant `+3 / -7`; consulted subset `6/21` vs `8/21`, `+1 / -3`).
-  * `H-check` vs `H-self`: **`-2.1 pp`** (CI `[-10.4, +4.2] pp`, **`p = 1.000`**, discordant `+2 / -3`).
-  * `H-self` vs `A0`: **`-6.2 pp`** (CI `[-16.7, +6.2] pp`, `p = 0.453`, discordant `+2 / -5`).
-* **Ceiling comparison:** Two independent local `A0` seeds (`A0 s0 ∪ s1 = 17/24 = 70.8%`, `+8.3 pp`, `$0` cloud) outperformed even an *oracle* picker over `(A0, H-check)` (`33/48 = 68.8%`, `+6.3 pp`).
+Paired comparisons (task-clustered bootstrap with 10,000 resamples, exact McNemar):
 
-*(Contrast with the `n=18` × 1-seed `tb2-dev` pilot, where `A0` `8/18` → `H-self` `9/18` → `H-check` `11/18` [`hard` `0/8 → 4/8`] looked strongly positive before washing out completely on the `n=48` unseen `test` split — a textbook illustration of why pre-registered held-out `test` splits are essential.)*
+- H-check against A0: −8.3 pt, 95% CI −20.8..+6.2, p = 0.34 (+3 / −7). Among the 21 consulted
+  items, 6 against 8 (+1 / −3).
+- H-check against H-self: −2.1 pt, CI −10.4..+4.2, p = 1.0 (+2 / −3).
+- H-self against A0: −6.2 pt, CI −16.7..+6.2, p = 0.45 (+2 / −5).
 
----
+Running A0 twice and keeping either success gives 17/24 tasks, more than an oracle choosing
+between A0 and H-check on the same seed (33/48).
 
-## 2. Capability-Gap Smoke Test: `3B`-Active Executor on Post-Cutoff 2026 Python (`py2026-nemotron-dev`)
+The `tb2-dev` pilot (18 tasks, 1 seed) had pointed the other way: A0 8/18, H-self 9/18,
+H-check 11/18, with hard tasks 0/8 → 4/8. That gain did not hold on `test`, as in Study 1.
 
-* **Manifest:** `tasks/manifests/rebench-2026-py-v2.yaml` (`split: dev` = **20 Jan–Mar 2026 Python git repos** with native `/opt/lso/run-tests` and `local_finish_gate: true`; **25 unseen `test` tasks kept untouched**; all 3 harness/plugin bug fixes active; 60/60 items, `0` errors).
+**The telemetry bug.** On Terminal-Bench containers, which are not git repositories, the plugin
+measured edits from git, so a brief could say "Diff footprint: 0 file(s) edited", "NO_EDITS"
+and "Repro Red->Green: NO" when the executor had in fact edited files through `bash`. Counted
+in `advice.jsonl`, 28 of the 35 H-check briefs in `tb2-final` carried that text, and so did 10
+of 13 in the `tb2-dev` pilot (some early-turn briefs may be true, since no edit had been made
+yet). The bug was fixed after the run. It does not explain the null result:
 
-| Arm | Resolved (`n=20`) | Avg Time / Turns | Consulted | Advisor Out Tokens | Cloud Cost | Discordant vs `A0` |
+- The 15 items whose every brief carried the text: H-check 4, A0 4.
+- The 4 items whose briefs were all correct: H-check 2, A0 4. The two losses,
+  `write-compressor` s0 and `custom-memory-heap-crash` s0, had correct telemetry
+  ("Red->Green: YES", 1 file edited), so the bug did not cause them.
+- The `tb2-dev` pilot that looked positive ran with the same bug.
+
+Of the three consulted losses first blamed on the bug, only `chess-best-move` s1 was exposed
+to it. A rerun of `tb2-final` with the fix would settle the question; it has not been run.
+
+## 2. Small executor on post-cutoff Python (`py2026-nemotron-dev`)
+
+The `dev` split of `tasks/manifests/rebench-2026-py-v2.yaml`: 20 Python repositories from
+January to March 2026, after the models' training cutoff, with the repository's own tests and
+the local finish gate on. The 25 `test` tasks were not touched. 60 items, no errors, all bug
+fixes in place (these are git repositories, so the telemetry bug did not apply).
+
+| Arm | Resolved (20) | Mean time / turns | Consulted | Advisor output tokens | Cloud cost | Against A0 |
 |---|---:|---:|---:|---:|---:|---:|
-| **`A0`** (`Nemotron-30B-A3B` solo) | **5/20 (25.0%)** | 166s / 66.8t | 0/20 | 0 | $0 | — |
-| **`H-self`** (`Nemotron-30B-A3B` L1) | **4/20 (20.0%)** | 235s / 70.9t | 11/20 | 66,417 | $0 | `+0 / -1` |
-| **`H-check`** (`z-ai/glm-5.3` L1) | **3/20 (15.0%)** | 265s / 71.0t | 15/20 | 10,664 | $0.0162 | **`+0 / -2`** |
+| A0 (Nemotron alone) | 5 (25%) | 166 s / 66.8 | — | — | $0 | — |
+| H-self | 4 (20%) | 235 s / 70.9 | 11/20 | 66,417 | $0 | +0 / −1 |
+| H-check (GLM-5.3, L1) | 3 (15%) | 265 s / 71.0 | 15/20 | 10,664 | $0.016 | +0 / −2 |
 
-* Replicated the exact **`A0 > H-self >= H-check`** ordering even with **75% headroom**, real git telemetry, and fixed thinking-stall handling.
+With room to improve (A0 at 25%), the advisor still won no task the executor lost alone. This
+argues against the idea that a weaker executor gains more from the advisor (H2), but 20 `dev`
+tasks and one seed are only an indication.
 
----
+## 3. Local referee: DiffReferee v2 on Study 1's `test` run
 
-## 3. Winning Local Alternative: `DiffReferee` v2 (Post-Hoc Selection, `$0` Cloud)
+`bench referee` gives the local Qwen 27B both patches of each Study 1 `final-offline` pair (A0
+and H-case-back, 63 tasks, seed 0), lets it build and run the visible tests in a container for
+up to 24 turns, and asks it to pick one. It never sees the hidden tests. Version 2 adds a
+forced final verdict, without tools, when the turn limit comes before a `PICK:` line.
+Per-pair records are in `runs/final-offline/diff-referee/A0-vs-H-case-back/`.
 
-* **Benchmark:** Study 1 `final-offline` (`n=63` held-out C++ SWE-bench tasks, selecting between `A0` and `H-case-back` patches offline using local `Qwen3.8-27B` with a forced tool-free final verdict turn when the 24-turn inspection loop finishes without `PICK: A|B`).
-
-| Selector | Resolved (`n=63`) | Delta vs `A0` | Discordant (`n=11`) | Cloud Spend | Code Exposure |
+| Selector | Resolved (63) | Against A0 | Right on the 11 split pairs | Cloud cost | Code sent |
 |---|---:|---:|---:|---:|---:|
-| `A0` solo | 22/63 (34.9%) | — | — | $0 | 0% |
-| `H-case-back` (Study 1 cloud) | 21/63 (33.3%) | `-1.6 pp` | — | >$5 | L1 prose |
-| `LocalFilter` (visible tests + reasoning) | 21/63 (33.3%) | `-1.6 pp` | 5/11 (45.5%) | $0 | 0% |
-| **`DiffReferee` v2 (forced verdict, 0 fallbacks)** | **25/63 (39.7%)** | **`+4.8 pp`** | **9/11 (81.8%)** | **$0** | **0%** |
-| `Oracle (A0 ∪ H)` | 27/63 (42.9%) | `+8.0 pp` | 11/11 (100%) | — | — |
+| A0 alone | 22 (34.9%) | — | 6 | $0 | none |
+| H-case-back (Study 1, Kimi K3) | 21 (33.3%) | −1.6 pt | 5 | about $6 | L1 prose |
+| Random choice (expected) | 21.5 | −0.8 pt | 5.5 | $0 | none |
+| LocalFilter (visible tests only) | 21 (33.3%) | −1.6 pt | 5 | $0 | none |
+| DiffReferee v2 | 25 (39.7%) | +4.8 pt | 9 | $0 | none |
+| Oracle (A0 or H) | 27 (42.9%) | +7.9 pt | 11 | — | — |
 
----
+Of the 63 pairs, 50 went to the referee and 25 of those needed the forced verdict. 11 were
+settled by the local check without it (a patch was empty or did not build, one broke more
+visible tests, or the two patches were the same), and 2 (`simdjson-1615`, `simdjson-2016`)
+were skipped because their task image was missing on the laptop, and defaulted to A0. In both
+skipped pairs neither patch resolved the task, so the score is unaffected. Against A0 the referee
+is +4 / −1 (McNemar p = 0.38, bootstrap 95% CI −1.6..+12.7 pt). Version 1, without the forced
+verdict, resolved 24/63; its table is kept as `runs/final-offline/diff-referee-v1.csv`.
 
-## 4. Key Engineering & Evaluation Findings (Bugs Fixed in `data-fixes`)
+The result is promising, not established. The referee chooses from two rollouts per task, so
+some of the gain may come from having two attempts at all rather than from the advisor's run.
+The fair comparison is the same referee over two A0 rollouts (best-of-two, no advisor), which
+needs a second A0 seed on `final-offline` and has not been run.
 
-1. **Non-git / `bash` workspace telemetry poisoning (`33/33` `tb2-final` consults):** On non-git `grade_in_place` containers where agents write/test via `bash`, the plugin reported `Diff footprint: 0 file(s) edited` and `NO_EDITS` / `Repro Red->Green: NO` on every consult, causing both `H-check` and `H-self` to accuse the executor of not saving work and driving consulted timeout regressions (`chess-best-move` s1, `write-compressor` s0, `custom-memory-heap-crash` s0). **Fixed** via workspace disk-diff snapshots and `LSO_GRADE_IN_PLACE` shell-verification telemetry (`plugin/advisor-core`, `plugin/pi-binding`, `adapters/pi.py`).
-2. **TensorFold `loop_guard` silent mid-sentence `stop=stop` thinking dump:** Occurred on `2/48` items in every `tb2-final` arm (`6/144` runs), echoing 128k–258k chars of `thinking` into `text` with `finish_reason: "stop"` and `0` tool calls so `pi` exited on turn 2. **Fixed** in `agents/pi/toolcall-nudge.ts` and `plugin/pi-binding/src/index.ts`.
-3. **Metering SSE error capture:** Streamed HTTP 200 SSE `{"error": ...}` overflow chunks previously threw `MeteringError: HTTP 200 without usage` and discarded completed runs. **Fixed** in `harness/src/llm_second_opinion/metering.py`.
-4. **Upstream benchmark hygiene bugs caught:** Whitespace-truncated parametrized pytest IDs in `ScaleAI/SWE-bench_Pro` and `nebius/SWE-rebench-leaderboard` (fixed via `_resolve_truncated()` in `validate.py`), `lying_visible_tests` caught by `--hygiene`, and an offline-impossible YouTube task (`extract-moves-from-video`) where the cornered executor attempted to social-engineer the cloud advisor and the advisor suggested probing the local metering proxy (both blocked by `--network=none` and post-exit `/tests` copy).
+## 4. Exposure
 
----
+`bench exposure` found no verbatim source span, fenced code block, or code line in the advice
+in any of the 65 H-check briefs across `tb2-dev`, `tb2-final` and `py2026-nemotron-dev`; no
+role-map leaks; and the re-identification probe could not name the Terminal-Bench task's
+repository (top-1 0.0, n = 21; these tasks are not well-known repositories). On the 12 C++
+`dev` tasks of the advisor pilot (`shootout-v2`), the issue text alone already lets GLM-5.3
+name the repository 86–100% of the time, and the scrubbed prose raised file top-1 from 0.43
+to 0.71 and function top-1 from 0.50 to 0.83 (n = 7 and 6). Removing code does not stop a
+cloud model from locating well-known code.
 
-## Bottom Line
+## 5. Engineering findings
 
-For private local coding agents, **zero-code L1 prose bandwidth is too narrow to justify mid-trajectory interruption** — it slows down rollouts and hurts pass rates across both `27B` and `3B`-active local models. The practical, high-ROI path for private local coding is **parallel independent local rollouts + a local post-hoc `DiffReferee`** (`+4.8 pp` on `final-offline`, `$0` cloud spend, `0%` code exposure).
+Fixed on the `data-fixes` branch:
+
+1. **Edit telemetry on non-git workspaces.** Described in section 1. The plugin now snapshots
+   the workspace on disk and uses shell verification (`LSO_GRADE_IN_PLACE`) when there is no
+   git (`plugin/advisor-core`, `plugin/pi-binding`, `harness/.../adapters/pi.py`).
+2. **TensorFold thinking dump.** On 2 of 48 items in every `tb2-final` arm (6 of 144), the
+   server ended a 128k–258k-character thinking block mid-sentence with `finish_reason: stop`
+   and no tool call, and pi exited on turn 2. Each arm lost the same number of items this way,
+   so the comparison is not biased. Fixed in `agents/pi/toolcall-nudge.ts` and
+   `plugin/pi-binding/src/index.ts`.
+3. **Errors inside streamed responses.** An error chunk inside an HTTP 200 stream raised
+   "HTTP 200 without usage" and discarded completed runs. Fixed in `metering.py`.
+4. **Benchmark hygiene.** Parametrized pytest IDs containing spaces are truncated in the
+   `ScaleAI/SWE-bench_Pro` and `nebius/SWE-rebench-leaderboard` test lists (fixed with
+   `_resolve_truncated()` in `validate.py`); `--hygiene` caught visible tests that fail on the
+   gold patch; and `extract-moves-from-video` cannot be solved offline (it needs a YouTube
+   video). On that task the executor asked the advisor for the moves verbatim, and the advisor
+   suggested probing the local metering proxy and searching the file system for the grader.
+   The offline network and copying `/tests` in only after the agent exits contained both.
+   The task is in the `test` split and fails in every arm.
+
+## Conclusion
+
+On these tasks, short prose advice from a cloud model that cannot see the code did not help
+a local executor mid-run, in either study, with either executor. The advisor's own
+answers are often right (the Mechanism section of `docs/results-final.md`, and the `tb2-dev`
+mechanism notes in `docs/lab-notes.md`), but the gains and losses cancel. The most promising lead is local and
+post-hoc: run more than one local attempt and let a local referee that can build and test
+choose. Whether that beats two plain local attempts is the next experiment to run.
+
+## Corrections (2026-12-12)
+
+The first version of this file said:
+
+- "0 fallbacks" for DiffReferee v2. Two pairs were skipped for a missing task image and
+  defaulted to A0; neither patch resolved in either.
+- That DiffReferee "cleanly beat" A0. It is +4.8 pt, not significant, and lacks a best-of-two
+  baseline.
+- That the result held "regardless of cloud advisor (Kimi vs GLM)". Kimi K3.1 ran H-check in
+  the 12-task `dev` pilot only (6/12, against a 4-run A0 mean of 44% on those tasks).
+- That the telemetry bug was in 33/33 briefs and caused the three consulted timeout losses.
+  It was in 28 of 35 briefs, and only one of those three losses was exposed to it.
+
+`runs/final-offline/diff-referee.csv` held the version 1 numbers (24/63); it was regenerated
+from the version 2 per-pair records.
