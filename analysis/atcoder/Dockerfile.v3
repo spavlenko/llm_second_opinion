@@ -1,0 +1,14 @@
+# Study 3 base: g++ and the AtCoder Library (ACL, CC0) as on AtCoder's judge, Python 3 for
+# the test generators and Python references (PyPy, as AtCoder; with the
+# pure-Python ACL port, CC0), git for the harness. Debian: Node needs glibc.
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends g++ git ca-certificates \
+      python3 pypy3 \
+ && rm -rf /var/lib/apt/lists/*
+COPY acl-include-atcoder /usr/local/include/atcoder
+COPY acl-python /opt/acl-python
+ENV PYTHONPATH=/opt/acl-python
+COPY run-tests-v3 /opt/lso/run-tests
+COPY grade-hidden /opt/lso/grade
+RUN chmod +x /opt/lso/run-tests /opt/lso/grade
+WORKDIR /testbed

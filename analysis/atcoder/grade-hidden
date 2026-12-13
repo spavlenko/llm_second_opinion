@@ -1,0 +1,26 @@
+#!/bin/sh
+# Study 3 grader. The harness copies the hidden tests to /tests after the agent has finished.
+# Compiles /testbed/solution.cpp and runs it on every /tests/*.in; output compared token by
+# token; time limit per test 2x the problem limit. Exit 0 and reward 1 only if all pass.
+mkdir -p /logs/verifier; echo 0 > /logs/verifier/reward.txt
+cd /testbed || exit 2
+read TL ML < /tests/limits
+if [ ! -f solution.cpp ]; then echo "grade: build failed: solution.cpp not found"; exit 1; fi
+if ! g++ -std=gnu++23 -O2 -o /tmp/sol solution.cpp 2>/tmp/cc.log; then
+  head -c 2000 /tmp/cc.log; echo "grade: build failed"; exit 1
+fi
+ulimit -s unlimited  # as AtCoder's judge
+LIM=$(awk "BEGIN{print 2*$TL}")
+n=0; bad=0
+for f in /tests/*.in; do
+  i=$(basename "$f" .in); n=$((n+1))
+  timeout "$LIM" /tmp/sol < "$f" > /tmp/out 2>/dev/null; rc=$?
+  if [ $rc -eq 124 ]; then echo "$i: TLE"; bad=$((bad+1)); continue; fi
+  if [ $rc -ne 0 ]; then echo "$i: RE ($rc)"; bad=$((bad+1)); continue; fi
+  if tr -s '[:space:]' '\n' < /tmp/out | sed '/^$/d' > /tmp/a \
+     && tr -s '[:space:]' '\n' < /tests/$i.out | sed '/^$/d' > /tmp/b && cmp -s /tmp/a /tmp/b
+  then :; else echo "$i: WA"; bad=$((bad+1)); fi
+done
+echo "$((n-bad))/$n hidden tests passed"
+[ $bad -eq 0 ] && echo 1 > /logs/verifier/reward.txt && exit 0
+exit 1

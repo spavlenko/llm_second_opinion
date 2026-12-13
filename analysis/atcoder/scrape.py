@@ -11,9 +11,12 @@ import subprocess
 import sys
 import time
 
-ROOT = (
-    pathlib.Path(__file__).resolve().parents[2] / "runs/tasks/atcoder-pilot"
-)  # gitignored
+import os
+
+# gitignored; ATCODER_ROOT=runs/tasks/atcoder-v3 for Study 3
+ROOT = pathlib.Path(__file__).resolve().parents[2] / os.environ.get(
+    "ATCODER_ROOT", "runs/tasks/atcoder-pilot"
+)
 CONTESTS = (
     sys.argv[1].split(",")
     if len(sys.argv) > 1
