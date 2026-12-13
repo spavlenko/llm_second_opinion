@@ -533,7 +533,9 @@ class Runner:
                 if p.is_file():
                     rel = p.relative_to(src).as_posix()
                     box.write(f"/tests/{rel}", p.read_bytes())
-            box.exec("chmod -R a+rX /tests && ([ -f /tests/test.sh ] && chmod +x /tests/test.sh || true)")
+            box.exec(
+                "chmod -R a+rX /tests && ([ -f /tests/test.sh ] && chmod +x /tests/test.sh || true)"
+            )
         done = box.exec(task.eval_command, workdir=task.workdir, timeout_s=timeout)
         duration = round(time.time() - started, 3)
         reward = (box.read("/logs/verifier/reward.txt") or "").strip()

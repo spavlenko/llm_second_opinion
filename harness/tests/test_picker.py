@@ -107,10 +107,14 @@ def test_diff_referee_filters_dedups_and_parses_picks():
     cands = diff_referee_candidates(g)
     assert {c.seed for c in cands} == {0, 1}
     # Identical patches collapse to 1 candidate (no referee needed)
-    g_same = Group("t1", 0, [v0, v1], {0: "diff a\n+foo\n", 1: "diff a\n +foo \n"}, {0: True, 1: True}, BASE)
+    g_same = Group(
+        "t1", 0, [v0, v1], {0: "diff a\n+foo\n", 1: "diff a\n +foo \n"}, {0: True, 1: True}, BASE
+    )
     assert len(diff_referee_candidates(g_same)) == 1
 
-    prompt = build_referee_prompt("Crash on empty", "+foo", "+bar", cloud_probe="Try empty input ''")
+    prompt = build_referee_prompt(
+        "Crash on empty", "+foo", "+bar", cloud_probe="Try empty input ''"
+    )
     assert "<patch_a>" in prompt and "Try empty input ''" in prompt
     tb = build_tiebreaker_prompt("Crash on empty", "Guard empty", "Return default")
     assert "Approach A:" in tb and "Approach B:" in tb
@@ -129,9 +133,30 @@ def test_referee_evidence_digest_and_forced_final_verdict():
 
     pi_log = "\n".join(
         [
-            json.dumps({"type": "tool_execution_start", "toolName": "bash", "args": {"command": "pytest -k edge"}}),
-            json.dumps({"type": "tool_execution_end", "result": {"content": [{"type": "text", "text": "Patch A crashed; Patch B passed"}]}}),
-            json.dumps({"type": "message_end", "message": {"role": "assistant", "content": [{"type": "text", "text": "Patch B handles empty string."}]}}),
+            json.dumps(
+                {
+                    "type": "tool_execution_start",
+                    "toolName": "bash",
+                    "args": {"command": "pytest -k edge"},
+                }
+            ),
+            json.dumps(
+                {
+                    "type": "tool_execution_end",
+                    "result": {
+                        "content": [{"type": "text", "text": "Patch A crashed; Patch B passed"}]
+                    },
+                }
+            ),
+            json.dumps(
+                {
+                    "type": "message_end",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "text", "text": "Patch B handles empty string."}],
+                    },
+                }
+            ),
         ]
     )
     digest = summarize_referee_evidence(pi_log)
@@ -150,7 +175,10 @@ def test_referee_evidence_digest_and_forced_final_verdict():
             self.end_headers()
             chunks = [
                 {"choices": [{"delta": {"content": "Patch B avoids the null deref.\n"}}]},
-                {"choices": [{"delta": {"content": "PICK: B\n"}}], "usage": {"prompt_tokens": 10, "completion_tokens": 8}},
+                {
+                    "choices": [{"delta": {"content": "PICK: B\n"}}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 8},
+                },
             ]
             for c in chunks:
                 self.wfile.write(f"data: {json.dumps(c)}\n\n".encode())
@@ -163,11 +191,14 @@ def test_referee_evidence_digest_and_forced_final_verdict():
     th = threading.Thread(target=srv.handle_request, daemon=True)
     th.start()
     try:
-        ep = ModelEndpoint(base_url=f"http://127.0.0.1:{srv.server_port}/v1", model="qwen3.8-27b", reasoning_effort="medium")
+        ep = ModelEndpoint(
+            base_url=f"http://127.0.0.1:{srv.server_port}/v1",
+            model="qwen3.8-27b",
+            reasoning_effort="medium",
+        )
         verdict = force_final_verdict(ep.base_url, ep, "Compare A and B", digest)
     finally:
         srv.server_close()
 
     assert parse_referee_pick(verdict) == "B"
     assert captured and captured[0]["reasoning_effort"] == "low"
-

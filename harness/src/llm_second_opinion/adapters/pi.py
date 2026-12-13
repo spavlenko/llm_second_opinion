@@ -130,7 +130,9 @@ Follow every requirement carefully and verify your solution locally before stopp
 
 def task_prompt(task: Task) -> str:
     if task.grade_in_place:
-        return TERMINAL_PROMPT.format(workdir=task.workdir, problem_statement=task.problem_statement)
+        return TERMINAL_PROMPT.format(
+            workdir=task.workdir, problem_statement=task.problem_statement
+        )
     prompt = PROMPT.format(workdir=task.workdir, problem_statement=task.problem_statement)
     if task.environment:
         prompt = prompt.replace(BUILD_NOTE, task.environment.strip(), 1)
@@ -242,7 +244,10 @@ class PiAdapter:
         prompt_override: str | None = None,
     ) -> AgentResult:
         start = time.monotonic()
-        box.write(f"{RUN_DIR}/prompt.md", prompt_override if prompt_override is not None else task_prompt(task))
+        box.write(
+            f"{RUN_DIR}/prompt.md",
+            prompt_override if prompt_override is not None else task_prompt(task),
+        )
         installed = box.exec(INSTALL_RUN_TESTS)
         if installed.exit_code != 0:
             raise RuntimeError(f"installing run-tests failed: {installed.output.strip()}")

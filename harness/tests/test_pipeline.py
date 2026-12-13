@@ -279,7 +279,9 @@ def test_hygiene_gates_pure_test_patch_and_scope():
 
     tiny_gold = "diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
     assert gold_patch_scope(tiny_gold) == (1, 2)
-    assert hygiene_check(candidate(gold_patch=tiny_gold, test_patch=pure))[0] == "trivial_gold_patch"
+    assert (
+        hygiene_check(candidate(gold_patch=tiny_gold, test_patch=pure))[0] == "trivial_gold_patch"
+    )
 
     multi_file_gold = (
         "diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n@@ -1 +1 @@\n+x = 2\n"

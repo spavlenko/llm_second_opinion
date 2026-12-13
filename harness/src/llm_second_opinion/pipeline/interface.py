@@ -129,14 +129,10 @@ def new_string_literals(task: Task) -> list[str]:
 
 def string_lookup_checks(literals: list[str]) -> list[str]:
     """Shell commands printing each string literal absent from the base repository."""
-    return [
-        f"git grep -qF -e {shlex.quote(s)} || echo {shlex.quote('STR:' + s)}" for s in literals
-    ]
+    return [f"git grep -qF -e {shlex.quote(s)} || echo {shlex.quote('STR:' + s)}" for s in literals]
 
 
-def new_names(
-    task: Task, run: Callable[[str], str], *, include_strings: bool = False
-) -> list[str]:
+def new_names(task: Task, run: Callable[[str], str], *, include_strings: bool = False) -> list[str]:
     """The names, headers and files the hidden tests need from the fix; `run` executes a
     shell command in the task's base repository and returns its output. Empty: a logic task.
     With `include_strings=True`, also flags unstated exact error-prose literals (`STR:...`)."""
