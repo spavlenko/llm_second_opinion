@@ -1,6 +1,6 @@
 """Study 3: build one image per validated AtCoder task, split dev/test, write the manifest.
 
-Tasks come from runs/tasks/atcoder-v3 (gitignored; AtCoder owns the statements). A task is used
+Tasks come from ATCODER_ROOT, default runs/tasks/atcoder-v3 (gitignored; AtCoder owns the statements). A task is used
 only if hidden.py validated it (validation.json) and it has no DROPPED file. The split is a
 seeded shuffle stratified by problem letter, so it is fixed before any agent run.
 """
@@ -16,7 +16,9 @@ import yaml
 ROOT = pathlib.Path(os.environ.get("ATCODER_ROOT", pathlib.Path(__file__).resolve().parents[2] / "runs/tasks/atcoder-v3"))
 HERE = pathlib.Path(__file__).resolve().parent
 BASE = "llm-second-opinion/atcoder:3"
-N_DEV = 15
+N_DEV = int(os.environ.get("N_DEV", 15))
+VERSION = os.environ.get("VERSION", "atcoder-v3")
+SOURCE = os.environ.get("SOURCE", "AtCoder ABC472-488 E-G; hidden tests built by analysis/atcoder/hidden.py")
 DOCKERFILE = f"""FROM {BASE}
 COPY samples/ /opt/lso/tests/
 COPY limits /opt/lso/tests/limits
@@ -40,7 +42,7 @@ ok, dropped = [], []
 for d in sorted(p for p in ROOT.iterdir() if (p / "PROBLEM.md").exists()):
     if (d / "DROPPED").exists():
         dropped.append({"id": d.name, "reason": (d / "DROPPED").read_text().strip()})
-    elif (d / "validation.json").exists():
+    elif (d / "validation.json").exists() and json.loads((d / "validation.json").read_text())["ok"]:
         ok.append(d)
     else:
         dropped.append({"id": d.name, "reason": "not validated"})
@@ -54,7 +56,7 @@ order = []
 for letter in sorted(by_letter):
     names = sorted(by_letter[letter]); rng.shuffle(names); order.append(names)
 i = 0
-while len(dev) < N_DEV:   # round-robin over letters keeps E/F/G proportions close
+while len(dev) < min(N_DEV, len(ok)):   # round-robin over letters keeps E/F/G proportions close
     names = order[i % len(order)]
     if names: dev.add(names.pop())
     i += 1
@@ -79,8 +81,8 @@ for d in ok:
     })
     print("built", image, tasks[-1]["split"], v["tests"], "tests")
 m = {
-    "version": "atcoder-v3",
-    "source": "AtCoder ABC472-488 E-G; hidden tests built by analysis/atcoder/hidden.py",
+    "version": VERSION,
+    "source": SOURCE,
     "tasks": tasks,
     "dropped": dropped,
 }

@@ -62,6 +62,9 @@ for c in CONTESTS:
         samples = re.findall(
             r"<h3>Sample (Input|Output) (\d+)</h3><pre>(.*?)</pre>", en, flags=re.DOTALL
         )
+        if "<h3>Sample Input 1</h3>" not in en:
+            print(tid, "skipped: no Sample Input 1 (interactive?)")
+            continue
         # The statement body ends at the first sample section.
         body = en[: en.index("<h3>Sample Input 1</h3>")]
         (d / "samples").mkdir(parents=True, exist_ok=True)

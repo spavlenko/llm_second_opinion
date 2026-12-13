@@ -1,7 +1,8 @@
 #!/bin/sh
 # Study 3 grader. The harness copies the hidden tests to /tests after the agent has finished.
 # Compiles /testbed/solution.cpp and runs it on every /tests/*.in; output compared token by
-# token; time limit per test 2x the problem limit. Exit 0 and reward 1 only if all pass.
+# token; time limit per test 2x the problem limit. A test with no .out is a speed test: it passes
+# if the solution exits cleanly in time and prints something. Exit 0 and reward 1 only if all pass.
 mkdir -p /logs/verifier; echo 0 > /logs/verifier/reward.txt
 cd /testbed || exit 2
 read TL ML < /tests/limits
@@ -17,6 +18,10 @@ for f in /tests/*.in; do
   timeout "$LIM" /tmp/sol < "$f" > /tmp/out 2>/dev/null; rc=$?
   if [ $rc -eq 124 ]; then echo "$i: TLE"; bad=$((bad+1)); continue; fi
   if [ $rc -ne 0 ]; then echo "$i: RE ($rc)"; bad=$((bad+1)); continue; fi
+  if [ ! -f /tests/$i.out ]; then
+    if [ -n "$(tr -d '[:space:]' < /tmp/out | head -c 1)" ]; then :; else echo "$i: EMPTY"; bad=$((bad+1)); fi
+    continue
+  fi
   if tr -s '[:space:]' '\n' < /tmp/out | sed '/^$/d' > /tmp/a \
      && tr -s '[:space:]' '\n' < /tests/$i.out | sed '/^$/d' > /tmp/b && cmp -s /tmp/a /tmp/b
   then :; else echo "$i: WA"; bad=$((bad+1)); fi

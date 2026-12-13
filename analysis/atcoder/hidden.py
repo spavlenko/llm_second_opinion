@@ -14,6 +14,13 @@ Validation, inside the atcoder:3 image so it matches the grader:
 Writes hidden/ (NN.in, NN.out, limits) and validation.json. A task that fails is reported, not
 written.
 
+No-reference mode (Study 3 ARC set, when the task dir has no ref.*): the brute force is the only
+judge. It must reproduce every sample; tests = samples + 10 small + 8 medium (KIND medium: as
+large as the brute force can still solve) with expected outputs from the brute force, then
+4 edge + 6 max. An edge or max test gets an expected output only if the brute force finishes in
+BRUTE_BIG_S seconds; otherwise it is written without NN.out and is a speed test: the grader
+passes it if the solution exits cleanly within 2x the time limit and prints something.
+
     python analysis/atcoder/hidden.py [task ...]
 """
 
@@ -30,10 +37,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2] / os.environ.get(
 IMAGE = "llm-second-opinion/atcoder:3"
 SMALL_CHECKS = 300
 PLAN = [("small", 8), ("random", 6), ("edge", 4), ("max", 6)]
+PLAN_NOREF = [("small", 10), ("medium", 8), ("edge", 4), ("max", 6)]
+BRUTE_BIG_S = 20
 
 INSIDE = r'''
 import json, pathlib, resource, subprocess, sys, time, shutil
-T = pathlib.Path("/t"); SMALL_CHECKS, PLAN = %d, %r
+T = pathlib.Path("/t"); SMALL_CHECKS, PLAN, PLAN_NOREF, BRUTE_BIG_S = %d, %r, %r, %d
+NOREF = not any((T / f"ref.{e}").exists() for e in ("cpp", "py"))
 tl = float((T / "limits").read_text().split()[0])
 res = {"ok": False}
 
@@ -58,20 +68,32 @@ def norm(s):
 def fail(stage, **kw):
     print(json.dumps({"ok": False, "stage": stage, **kw})); sys.exit(0)
 
-ref, brute = build("ref"), build("brute")
+brute = build("brute")
+ref = brute if NOREF else build("ref")
 def gen(kind, seed):
     rc, out, _, err = run(["python3", str(T / "gen.py"), kind, str(seed)], "")
     if rc:
         fail(f"gen {kind} {seed}", log=err)
     return out
 
-for f in sorted((T / "samples").glob("*.in")):
-    rc, out, dt, err = run(ref, f.read_text())
-    want = (T / "samples" / (f.stem + ".out")).read_text()
+samples_checked = 0
+# checks/ (optional): single cases cut from multi-case samples, with AtCoder's own answers, for
+# a brute force that cannot finish a whole sample.
+for f in sorted((T / "samples").glob("*.in")) + sorted((T / "checks").glob("*.in")):
+    try:
+        rc, out, dt, err = run(ref, f.read_text(), timeout=BRUTE_BIG_S * 3 if NOREF else 60)
+    except subprocess.TimeoutExpired:
+        if NOREF:
+            continue  # sample too big for the brute force; its official output is still a test
+        raise
+    want = (f.parent / (f.stem + ".out")).read_text()
     if rc or norm(out) != norm(want):
         fail("ref on sample", sample=f.stem, got=out[:300], want=want[:300], err=err)
+    samples_checked += 1
+if NOREF and samples_checked == 0:
+    fail("brute force solved no sample")
 
-for s in range(SMALL_CHECKS):
+for s in range(0 if NOREF else SMALL_CHECKS):
     inp = gen("small", s)
     rc1, o1, _, e1 = run(ref, inp)
     rc2, o2, _, e2 = run(brute, inp)
@@ -82,13 +104,35 @@ H = T / "hidden"
 shutil.rmtree(H, ignore_errors=True); H.mkdir()
 tests, n, worst = [], 0, 0.0
 for f in sorted((T / "samples").glob("*.in")):
-    tests.append(("sample", f.read_text()))
-for kind, k in PLAN:
+    tests.append(("sample", f.read_text(), (T / "samples" / (f.stem + ".out")).read_text()))
+for kind, k in (PLAN_NOREF if NOREF else PLAN):
     for s in range(k):
-        tests.append((kind, gen(kind, 1000 + s)))
+        tests.append((kind, gen(kind, 1000 + s), None))
 kinds = {}
-for kind, inp in tests:
+for kind, inp, official in tests:
     n += 1
+    if official is not None:  # samples keep AtCoder's own expected output
+        (H / f"{n:02d}.in").write_text(inp); (H / f"{n:02d}.out").write_text(official)
+        kinds[kind] = kinds.get(kind, 0) + 1
+        continue
+    if NOREF:
+        # The brute force judges; big tests it cannot finish become speed tests (no .out).
+        big = kind in ("edge", "max")
+        try:
+            rc, out, dt, err = run(brute, inp, timeout=BRUTE_BIG_S if big else 600)
+        except subprocess.TimeoutExpired:
+            if not big:
+                fail("brute timeout", test=n, kind=kind)
+            rc, out = None, None
+        if rc:
+            fail("brute crashed", test=n, kind=kind, err=err)
+        (H / f"{n:02d}.in").write_text(inp)
+        if out is not None:
+            (H / f"{n:02d}.out").write_text(out)
+            worst = max(worst, dt)
+        tag = kind if out is not None else kind + " (speed only)"
+        kinds[tag] = kinds.get(tag, 0) + 1
+        continue
     try:
         rc, out, dt, err = run(ref, inp, timeout=max(10, 5 * tl))
     except subprocess.TimeoutExpired:
@@ -102,17 +146,16 @@ for kind, inp in tests:
     (H / f"{n:02d}.out").write_text(out)
     kinds[kind] = kinds.get(kind, 0) + 1
 shutil.copy(T / "limits", H / "limits")
-distinct = len({inp for _, inp in tests})
-print(json.dumps({"ok": True, "tests": n, "distinct_inputs": distinct, "kinds": kinds,
-                  "small_checks": SMALL_CHECKS, "ref_worst_s": round(worst, 2), "limit_s": tl,
-                  "max_input_bytes": max(len(i) for _, i in tests)}))
-''' % (SMALL_CHECKS, PLAN)
+distinct = len({inp for _, inp, _ in tests})
+print(json.dumps({"ok": True, "mode": "brute only" if NOREF else "reference", "tests": n, "distinct_inputs": distinct, "kinds": kinds,
+                  "small_checks": 0 if NOREF else SMALL_CHECKS, "ref_worst_s": round(worst, 2), "limit_s": tl,
+                  "max_input_bytes": max(len(i) for _, i, _ in tests),
+                  "samples_checked": samples_checked}))
+''' % (SMALL_CHECKS, PLAN, PLAN_NOREF, BRUTE_BIG_S)
 
 
 def validate(d: pathlib.Path) -> dict:
     need = [d / "gen.py"]
-    if not any((d / f"ref.{e}").exists() for e in ("cpp", "py")):
-        return {"ok": False, "stage": "no reference"}
     if not any((d / f"brute.{e}").exists() for e in ("cpp", "py")):
         return {"ok": False, "stage": "no brute force"}
     if not all(p.exists() for p in need):
@@ -126,7 +169,7 @@ def validate(d: pathlib.Path) -> dict:
         out = json.loads(r.stdout.strip().splitlines()[-1])
     except (IndexError, json.JSONDecodeError):
         out = {"ok": False, "stage": "validator crashed", "log": (r.stdout + r.stderr)[-1500:]}
-    out["reference"] = (d / "ref.source").read_text().strip() if (d / "ref.source").exists() else "?"
+    out["reference"] = (d / "ref.source").read_text().strip() if (d / "ref.source").exists() else "none (brute force only)"
     (d / "validation.json").write_text(json.dumps(out, indent=2))
     return out
 
