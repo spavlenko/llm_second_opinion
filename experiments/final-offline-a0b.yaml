@@ -1,0 +1,105 @@
+# Best-of-two baseline for DiffReferee (roadmap, Study 2 phase 1A; spec decision log 2026-12-13).
+# A second run of A0 alone on the final-offline test tasks, on the Mac Studio. The local
+# referee then picks between October's A0 (final-offline, seed 0) and this run:
+#   bench referee experiments/final-offline.yaml --arm-a A0 \
+#     --experiment-b experiments/final-offline-a0b.yaml --arm-b A0b
+# The question: does DiffReferee(A0, A0b) match DiffReferee(A0, H-case-back), 25/63? If it does,
+# the referee's gain comes from having two attempts, not from the advisor's run.
+# Fixed before the run: 61 tasks (simdjson-1615 and -2016 have no image on the laptop; both
+# unresolved by A0 and H in October), seed 0, the Studio wall limit of 75 minutes (plan-v2
+# phase 0 calibration), everything else as final-offline A0.
+#   LOCAL_MODEL_URL=http://192.168.7.101:18651/v1 bench run experiments/final-offline-a0b.yaml --final
+name: final-offline-a0b
+tasks: ../tasks/manifests/mswe-full-cpp-v1-offline2.yaml
+split: test
+task_ids:
+  - catchorg__Catch2-1422
+  - catchorg__Catch2-1448
+  - catchorg__Catch2-1608
+  - catchorg__Catch2-1609
+  - catchorg__Catch2-2128
+  - catchorg__Catch2-2723
+  - fmtlib__fmt-1171
+  - fmtlib__fmt-1390
+  - fmtlib__fmt-1663
+  - fmtlib__fmt-1837
+  - fmtlib__fmt-2610
+  - fmtlib__fmt-3158
+  - fmtlib__fmt-3272
+  - fmtlib__fmt-3555
+  - fmtlib__fmt-3732
+  - fmtlib__fmt-3750
+  - fmtlib__fmt-3824
+  - fmtlib__fmt-3913
+  - fmtlib__fmt-4055
+  - fmtlib__fmt-4057
+  - fmtlib__fmt-4286
+  - fmtlib__fmt-4310
+  - fmtlib__fmt-493
+  - fmtlib__fmt-967
+  - fmtlib__fmt-974
+  - nlohmann__json-1301
+  - nlohmann__json-1303
+  - nlohmann__json-1314
+  - nlohmann__json-1323
+  - nlohmann__json-1343
+  - nlohmann__json-1446
+  - nlohmann__json-1769
+  - nlohmann__json-1821
+  - nlohmann__json-2099
+  - nlohmann__json-2212
+  - nlohmann__json-2258
+  - nlohmann__json-2273
+  - nlohmann__json-2319
+  - nlohmann__json-2866
+  - nlohmann__json-2963
+  - nlohmann__json-3008
+  - nlohmann__json-3037
+  - nlohmann__json-3109
+  - nlohmann__json-3332
+  - nlohmann__json-3415
+  - nlohmann__json-3523
+  - nlohmann__json-3663
+  - nlohmann__json-4536
+  - nlohmann__json-545
+  - nlohmann__json-609
+  - nlohmann__json-944
+  - nlohmann__json-969
+  - nlohmann__json-986
+  - simdjson__simdjson-1624
+  - simdjson__simdjson-1667
+  - simdjson__simdjson-1695
+  - simdjson__simdjson-1712
+  - simdjson__simdjson-1899
+  - simdjson__simdjson-2026
+  - simdjson__simdjson-485
+  - simdjson__simdjson-954
+seeds: 1
+limits: {wall_minutes: 75, max_turns: 80}
+execution: {parallel: 3, cpus: 4, memory_gb: 6, grade_minutes: 20}
+
+models:
+  local:
+    base_url: "${LOCAL_MODEL_URL}"
+    model: qwen3.8-27b
+    reasoning_effort: medium
+    temperature: 0.6   # Qwen's thinking-mode setting; the server is not deterministic anyway
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+
+prices:
+  local: {input_per_mtok: 0, output_per_mtok: 0}
+
+agents:
+  pi:
+    adapter: pi
+    version: "0.99.1"
+    options:
+      context_window: 140000
+      max_output_tokens: 60000
+      thinking_level_map:
+        {"off": none, minimal: low, low: low, medium: medium, high: xhigh, xhigh: xhigh, max: xhigh}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+
+arms:
+  - {name: A0b, agent: pi, executor: local}

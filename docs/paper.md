@@ -360,8 +360,9 @@ Details and the per-item checks are in [study2-results.md](study2-results.md).
 - **A local referee (exploratory).** On the 63 Study 1 `test` pairs, the local Qwen 27B built
   and tested both patches and picked one: 25 resolved against 22 for A0 and 21 for H-case-back,
   right on 9 of the 11 pairs where exactly one patch resolved (+4 / −1 against A0, p = 0.38).
-  It draws on two rollouts per task, so the comparison it still needs is the same referee
-  over two runs of A0.
+  It draws on two rollouts per task. The same referee over two plain runs of A0 scored 23/61
+  against 25/61 with H-case-back as the second patch (+2 / −4, p = 0.69), so the gain comes
+  from having a second attempt and can't be credited to the advisor.
 
 Taken together, a code-free advisor consulted mid-run did not beat the executor alone on
 either pre-registered `test` split, with two advisors (Kimi K3 in Study 1, GLM-5.3 in Study

@@ -369,7 +369,7 @@ Studio serves the models.
 - [ ] Phase 1 — results from the Study 1 logs
   - [x] 1A `diff-referee` mode in `picker.py` + `referee.py` (`bench referee`): run on stored `final-offline` (63 pairs) -> v1 **24/63 (38.1%)** vs A0 22, H 21, LocalFilter 21, Kimi verdict 23 (Oracle 27); 8/11 discordant (`runs/final-offline/diff-referee-v1.csv`)
   - [x] 1A v2 with a forced final verdict: **25/63**, 9/11 discordant, +4/−1 against A0 (p = 0.38, CI −1.6..+12.7); 2 pairs skipped for a missing image (`runs/final-offline/diff-referee.csv`)
-  - [ ] 1A `L-best2` control: the same referee over two A0 rollouts (needs a second A0 seed on `final-offline`); without it the referee's gain cannot be credited to the advisor run
+  - [x] 1A `L-best2` control: the same referee over two A0 rollouts (`experiments/final-offline-a0b.yaml`, 61 tasks, 2026-12-13; `bench referee --experiment-b`). DiffReferee(A0, A0b) 23/61 against DiffReferee(A0, H) 25/61, +2/−4, p = 0.69: within noise; see `docs/study2-results.md` §3.1
   - [ ] 1A DiffReferee on `holdout-offline` (80 pairs)
   - [ ] 1B Second rater, blind to the arm and the outcome, on the 27 discordant pairs and the 163
         closing verdicts; Cohen's kappa

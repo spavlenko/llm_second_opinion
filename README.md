@@ -151,8 +151,8 @@ Details in [docs/study2-results.md](docs/study2-results.md).
 - **A known bug, not the cause.** A plugin bug told the advisor "no files edited" in 28 of 35
   `test` briefs; the items it touched came out level (4 and 4), so it does not explain the result.
 - **A local lead.** A local referee that builds and tests both Study 1 patches and picks one
-  resolved 25/63 against A0's 22/63 (+4 / −1, p = 0.38). Not significant, and a best-of-two
-  local baseline is still to be run.
+  resolved 25/63 against A0's 22/63 (+4 / −1, p = 0.38). The same referee over two plain A0
+  runs scored 23/61 against 25/61 (p = 0.69), so the advisor's run adds nothing measurable.
 - **Code stays local, but not anonymous.** No brief carried source code, yet on well-known C++
   repositories the prose still helped the advisor name the file.
 

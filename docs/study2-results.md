@@ -32,8 +32,10 @@ model's.
 3. A local referee that picks between two patches already on disk (DiffReferee v2) chose the
    better patch in 9 of 11 pairs where exactly one was right, and resolved 25/63 on Study 1's
    `test` run against 22/63 for A0. That is +4.8 pt but not significant (+4/−1 against A0,
-   p = 0.38, 95% CI −1.6..+12.7), and it uses two rollouts per task, so its fair baseline is
-   a local best-of-two, which has not been run.
+   p = 0.38, 95% CI −1.6..+12.7). Its fair baseline is the same referee over two plain A0
+   runs. That scored 23/61 against 25/61 with the advisor's run as the second patch (+2/−4,
+   p = 0.69, CI −11.5..+4.9). The two are within noise of each other, so the referee's small
+   gain can't be credited to the advisor.
 4. No brief carried verbatim source code (0 of 65 briefs), but on well-known C++ repositories
    the scrubbed prose still helped the advisor name the file (top-1 0.43 → 0.71, n = 7).
 
@@ -127,10 +129,46 @@ skipped pairs neither patch resolved the task, so the score is unaffected. Again
 is +4 / −1 (McNemar p = 0.38, bootstrap 95% CI −1.6..+12.7 pt). Version 1, without the forced
 verdict, resolved 24/63; its table is kept as `runs/final-offline/diff-referee-v1.csv`.
 
-The result is promising, not established. The referee chooses from two rollouts per task, so
-some of the gain may come from having two attempts at all rather than from the advisor's run.
-The fair comparison is the same referee over two A0 rollouts (best-of-two, no advisor), which
-needs a second A0 seed on `final-offline` and has not been run.
+The referee chooses from two rollouts per task, so some of the gain may come from having two
+attempts at all rather than from the advisor's run. The best-of-two baseline below tests that.
+
+### 3.1 Best-of-two baseline (2026-12-13)
+
+`experiments/final-offline-a0b.yaml` ran A0 once more (arm `A0b`) on the 61 `test` tasks
+that have an image, on the Mac Studio, and `bench referee --experiment-b` then picked
+between October's A0 and `A0b` with the same referee. The analysis was fixed in the spec
+decision log before the run. The two skipped `simdjson` tasks were unresolved by every arm,
+so the A0-vs-H numbers on 61 tasks match the 63-task table above. Per-pair records are in
+`runs/final-offline/diff-referee/A0-vs-A0b/`, and the table is in
+`runs/final-offline/diff-referee-a0b.csv`.
+
+| On the same 61 tasks | Resolved | Split pairs | Referee right on them |
+|---|---:|---:|---:|
+| A0 (October) | 22 | — | — |
+| A0b (new run) | 21 | — | — |
+| H-case-back | 21 | — | — |
+| Oracle (A0 or A0b) | 25 | 7 | — |
+| Oracle (A0 or H) | 27 | 11 | — |
+| DiffReferee(A0, A0b) | 23 | 7 | 5 |
+| DiffReferee(A0, H-case-back) | 25 | 11 | 9 |
+
+- DiffReferee(A0, A0b) against DiffReferee(A0, H): 23 against 25, +2/−4, McNemar p = 0.69,
+  bootstrap 95% CI −11.5..+4.9 pt. Within noise.
+- DiffReferee(A0, A0b) against A0: +2/−1, p = 1.0, CI −3.3..+8.2 pt.
+- The referee looked at 46 pairs, 24 of them with a forced verdict. One pair
+  (`nlohmann__json-2963`) ended with no pick and defaulted to A0; both patches were right
+  there, so the score is unaffected.
+
+Reading. The advisor's run was a slightly more useful second patch than a plain second A0 run:
+the two runs disagree on 11 tasks against 7, and the oracle is 27 against 25. But the
+difference between the two referees is 2 tasks out of 61, with a CI that runs from −11.5 to
++4.9 pt. That is too small to credit the advisor. The referee itself picks well when the two
+patches differ (14 of 18 split pairs across both baselines), but at about 1 in 6 tasks with a
+split, that adds 1 to 3 tasks over A0.
+
+Caveat. A0b ran on the Studio with a 75-minute wall limit, against October's 40 minutes on
+the earlier server, and it hit the turn limit more often (15 of 61 against 10 of 63). It
+resolved about the same number of tasks (21 against 22), so this is not a stronger run.
 
 ## 4. Exposure
 
@@ -173,7 +211,9 @@ a local executor mid-run, in either study, with either executor. The advisor's o
 answers are often right (the Mechanism section of `docs/results-final.md`, and the `tb2-dev`
 mechanism notes in `docs/lab-notes.md`), but the gains and losses cancel. The most promising lead is local and
 post-hoc: run more than one local attempt and let a local referee that can build and test
-choose. Whether that beats two plain local attempts is the next experiment to run.
+choose. Against two plain local attempts it scored 23/61 against 25/61 with the advisor's run
+(p = 0.69), so the small gain belongs to the referee and to having a second attempt, not to the
+advisor.
 
 ## Corrections (2026-12-12)
 

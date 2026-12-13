@@ -430,6 +430,12 @@ def _reviews(
 @RUNS_DIR
 @click.option("--arm-a", default="A0", show_default=True, help="First arm name.")
 @click.option("--arm-b", required=True, help="Second arm name (e.g. H-case-back or H-check).")
+@click.option(
+    "--experiment-b",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    default=None,
+    help="Experiment whose runs hold --arm-b, if not EXPERIMENT (pairs match on task and seed).",
+)
 @click.option("--model-url", default=None, help="Override local referee model base_url.")
 @click.option("--model-name", default=None, help="Override local referee model name.")
 @click.option("--parallel", type=click.IntRange(min=1), default=2, show_default=True)
@@ -440,6 +446,7 @@ def referee(
     runs_dir: Path,
     arm_a: str,
     arm_b: str,
+    experiment_b: Path | None,
     model_url: str | None,
     model_name: str | None,
     parallel: int,
@@ -452,9 +459,11 @@ def referee(
         exp_dir = runs_dir / exp.name
         manifest = Manifest.from_yaml(exp.tasks)
         tasks = {t.id: t for t in manifest.tasks}
-        pairs = load_pairs(exp_dir, arm_a, arm_b)
+        exp_dir_b = runs_dir / Experiment.from_yaml(experiment_b).name if experiment_b else None
+        pairs = load_pairs(exp_dir, arm_a, arm_b, exp_dir_b)
         if not pairs:
-            raise click.ClickException(f"no paired done items for {arm_a} vs {arm_b} in {exp_dir}")
+            where = f"{exp_dir} and {exp_dir_b}" if exp_dir_b else str(exp_dir)
+            raise click.ClickException(f"no paired done items for {arm_a} vs {arm_b} in {where}")
         base_ep = exp.models.get("local") or next(iter(exp.models.values()))
         updates: dict[str, Any] = {}
         if model_url:
@@ -479,10 +488,12 @@ def referee(
     rr = sum(r["referee_resolved"] for r in results)
     ref_n = sum(r["refereed"] for r in results)
     fb_n = sum(r["fallback"] for r in results)
-    click.echo(f"\nDiffReferee({arm_a}, {arm_b}) on {n} pair(s) ({ref_n} refereed, {fb_n} fallbacks):")
+    click.echo(
+        f"\nDiffReferee({arm_a}, {arm_b}) on {n} pair(s) ({ref_n} refereed, {fb_n} fallbacks):"
+    )
     click.echo(f"  {arm_a:28} {ra:>4}/{n} ({ra / n * 100:.1f}%)")
     click.echo(f"  {arm_b:28} {rb:>4}/{n} ({rb / n * 100:.1f}%)")
-    click.echo(f"  {'oracle (A0 U H)':28} {ro:>4}/{n} ({ro / n * 100:.1f}%)")
+    click.echo(f"  {f'oracle ({arm_a} U {arm_b})':28} {ro:>4}/{n} ({ro / n * 100:.1f}%)")
     click.echo(f"  {'local filter only':28} {rl:>4}/{n} ({rl / n * 100:.1f}%)")
     click.echo(f"  {'DiffReferee':28} {rr:>4}/{n} ({rr / n * 100:.1f}%)")
     if csv_path:

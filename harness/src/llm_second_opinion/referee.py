@@ -66,25 +66,29 @@ class PairItem:
     image_id: str
 
 
-def load_pairs(exp_dir: Path, arm_a: str, arm_b: str) -> list[PairItem]:
-    """Paired done items across `arm_a` and `arm_b` from `ledger.sqlite`."""
+def _done_rows(exp_dir: Path, arm: str) -> dict[tuple[str, int], sqlite3.Row]:
     con = sqlite3.connect(exp_dir / "ledger.sqlite")
     con.row_factory = sqlite3.Row
     rows = con.execute(
         "SELECT arm, task, seed, attempt_dir, resolved, executor_reasoning_tokens, image_id "
-        "FROM items WHERE status='done' AND arm IN (?, ?)",
-        (arm_a, arm_b),
+        "FROM items WHERE status='done' AND arm = ?",
+        (arm,),
     ).fetchall()
     con.close()
-    by_key: dict[tuple[str, int], dict[str, sqlite3.Row]] = {}
-    for r in rows:
-        by_key.setdefault((r["task"], r["seed"]), {})[r["arm"]] = r
+    return {(r["task"], r["seed"]): r for r in rows}
+
+
+def load_pairs(
+    exp_dir: Path, arm_a: str, arm_b: str, exp_dir_b: Path | None = None
+) -> list[PairItem]:
+    """Paired done items across `arm_a` (in `exp_dir`) and `arm_b` (in `exp_dir_b`, default
+    `exp_dir`), matched on task and seed, from each experiment's `ledger.sqlite`."""
+    dir_b = exp_dir_b or exp_dir
+    rows_a, rows_b = _done_rows(exp_dir, arm_a), _done_rows(dir_b, arm_b)
     out: list[PairItem] = []
-    for (task, seed), arms in sorted(by_key.items()):
-        if arm_a not in arms or arm_b not in arms:
-            continue
-        ra, rb = arms[arm_a], arms[arm_b]
-        da, db = exp_dir / ra["attempt_dir"], exp_dir / rb["attempt_dir"]
+    for task, seed in sorted(rows_a.keys() & rows_b.keys()):
+        ra, rb = rows_a[(task, seed)], rows_b[(task, seed)]
+        da, db = exp_dir / ra["attempt_dir"], dir_b / rb["attempt_dir"]
         pa = (da / "patch.diff").read_text() if (da / "patch.diff").exists() else ""
         pb = (db / "patch.diff").read_text() if (db / "patch.diff").exists() else ""
         out.append(
@@ -170,7 +174,11 @@ def force_final_verdict(
         body["top_p"] = endpoint.top_p
     if endpoint.reasoning_effort:
         # Keep forced verdict reasoning concise so `max_tokens` cannot be spent purely on thinking.
-        body["reasoning_effort"] = "low" if endpoint.reasoning_effort in ("medium", "high", "xhigh") else endpoint.reasoning_effort
+        body["reasoning_effort"] = (
+            "low"
+            if endpoint.reasoning_effort in ("medium", "high", "xhigh")
+            else endpoint.reasoning_effort
+        )
     req = urllib.request.Request(
         f"{proxy_base_url.rstrip('/')}/chat/completions",
         data=json.dumps(body).encode(),
@@ -209,7 +217,11 @@ def last_assistant_text(pi_jsonl: str) -> str:
             continue
         content = msg.get("content")
         if isinstance(content, list):
-            parts = [c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"]
+            parts = [
+                c.get("text", "")
+                for c in content
+                if isinstance(c, dict) and c.get("type") == "text"
+            ]
             text = "\n".join(p for p in parts if p).strip()
             if text:
                 last = text
@@ -284,12 +296,21 @@ class DiffRefereeRunner:
             path.write_text(json.dumps(rec, indent=2))
             return rec
 
-    def _ensure_local_check(self, task: Task, image_id: str, attempt_dir: Path, patch: str) -> dict[str, Any]:
+    def _ensure_local_check(
+        self, task: Task, image_id: str, attempt_dir: Path, patch: str
+    ) -> dict[str, Any]:
         path = attempt_dir / LOCAL_CHECK
         if path.exists():
             return json.loads(path.read_text())
         if not patch.strip():
-            rec = {"applied": False, "build_failed": True, "timed_out": False, "passed": [], "failed": [], "duration_s": 0.0}
+            rec = {
+                "applied": False,
+                "build_failed": True,
+                "timed_out": False,
+                "passed": [],
+                "failed": [],
+                "duration_s": 0.0,
+            }
             path.write_text(json.dumps(rec, indent=2))
             return rec
         box = self.runtime.start(
@@ -346,7 +367,12 @@ class DiffRefereeRunner:
 
         # Stage 1 fast filter: run LLM referee only if both patches are usable, build, tie on
         # broken visible tests, and differ semantically (non-whitespace).
-        both_build = vis_a.usable() and vis_b.usable() and not chk_a["build_failed"] and not chk_b["build_failed"]
+        both_build = (
+            vis_a.usable()
+            and vis_b.usable()
+            and not chk_a["build_failed"]
+            and not chk_b["build_failed"]
+        )
         tied = both_build and vis_a.broken(base) == vis_b.broken(base)
         distinct = re.sub(r"\s+", "", pair.patch_a) != re.sub(r"\s+", "", pair.patch_b)
 
@@ -402,7 +428,9 @@ class DiffRefereeRunner:
                         }
                     ),
                 )
-                limits = Limits(wall_minutes=REFEREE_WALL_MINUTES, max_turns=REFEREE_MAX_TURNS, internet=False)
+                limits = Limits(
+                    wall_minutes=REFEREE_WALL_MINUTES, max_turns=REFEREE_MAX_TURNS, internet=False
+                )
                 t0 = time.monotonic()
                 res = self.adapter.run(box, task, cfg, limits, {}, prompt_override=prompt)
                 pi_log = box.read(f"{RUN_DIR}/pi.jsonl") or ""
@@ -429,7 +457,9 @@ class DiffRefereeRunner:
                     "refereed": True,
                     "labels": labels,
                     "picked_label": picked_label,
-                    "pick": labels.get(picked_label, local_winner) if picked_label else local_winner,
+                    "pick": labels.get(picked_label, local_winner)
+                    if picked_label
+                    else local_winner,
                     "fallback": picked_label not in labels,
                     "forced_verdict": forced_verdict,
                     "turns": res.turns,
@@ -441,19 +471,27 @@ class DiffRefereeRunner:
                 meter.close(UPSTREAM_TIMEOUT_S)
                 self.proxy.unregister(meter)
 
-        rec["local_resolved"] = pair.resolved_a if rec["local_pick"] == pair.arm_a else pair.resolved_b
+        rec["local_resolved"] = (
+            pair.resolved_a if rec["local_pick"] == pair.arm_a else pair.resolved_b
+        )
         rec["referee_resolved"] = pair.resolved_a if rec["pick"] == pair.arm_a else pair.resolved_b
         rec["oracle_resolved"] = pair.resolved_a or pair.resolved_b
         self.out_dir.mkdir(parents=True, exist_ok=True)
         rec_path.write_text(json.dumps(rec, indent=2))
         return rec
 
-    def run_all(self, pairs: list[PairItem], *, check_preflight: bool = True, echo=print) -> list[dict[str, Any]]:
+    def run_all(
+        self, pairs: list[PairItem], *, check_preflight: bool = True, echo=print
+    ) -> list[dict[str, Any]]:
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self.proxy = MeteringProxy(self.proxy_host, env=self.env).start()
         try:
             if check_preflight:
-                pf = self.exp_dir / "preflight" / f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-referee"
+                pf = (
+                    self.exp_dir
+                    / "preflight"
+                    / f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}-referee"
+                )
                 preflight(self.proxy, {"executor": self.executor}, pf)
             # Pre-build pi bundle volume once before worker threads start.
             self.adapter.bundle_image()
