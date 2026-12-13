@@ -420,6 +420,6 @@ Studio serves the models.
 - [x] Scrape ABC472–488 E–G, fetch editorial references, AtCoder-like judge image (`Dockerfile.v3`)
 - [x] Hidden tests: brute force + generator per problem, `hidden.py` validation; 42 kept, 9 dropped
 - [x] Images, manifest, `dev`/`test` split fixed (15/27); `experiments/atcoder-v3-gate.yaml`
-- [ ] Phase 0 headroom gate: A0 on 15 `dev` × 1 seed (after `tb2-final` v2 frees the Studio)
+- [x] Phase 0 headroom gate: A0 on 15 `dev` × 1 seed: **failed** (12/15 solved; 0 of 3 failures pass the samples)
 - [ ] Phase 1 offline test power: GLM vs Qwen vs checklist tests against A0 solutions
 - [ ] Phase 2 agent study: `test` split (add ARC problems to reach ~40), A0 / H-tests / H-self-tests

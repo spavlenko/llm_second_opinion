@@ -1,7 +1,7 @@
 # Study 3 plan: the advisor writes tests, not code
 
-Drafted 2026-12-13. Status: task set built (42 problems, hidden tests validated); phase 0 gate
-waiting for the Studio.
+Drafted 2026-12-13. Status: phase 0 gate **failed** (2026-12-13): A0 solved 12/15, and none of its 3 failures
+passed the samples. See "Gate result" below.
 
 ## Why
 
@@ -64,6 +64,18 @@ proposes tests. The executor runs them locally and decides what to do with the r
 A0 (Qwen 27B alone) on 15 `dev` problems, 1 seed. Go if A0 passes the hidden tests on 20–70%
 of them, and if at least a third of the failures pass the samples (so tests could help).
 Otherwise move to harder problems (ARC) before going on.
+
+### Gate result (2026-12-13)
+
+- A0 12/15 (80%; rule 20–70%). The three failures (477_g, 481_g, 485_f) wrote no solution:
+  two ran out of wall time while reasoning (~178k reasoning tokens in 4–5 calls), one hit the
+  context limit. 0 of 3 failures passed the samples (rule: at least a third).
+- The October pilot's A0 solutions, graded on the new hidden tests: 13 of the 14 that pass the
+  samples pass every hidden test; only abc475_e fails (time limit).
+- Reading: on ABC E–G, Qwen 27B's wrong-but-plausible solution, the case tests are meant to
+  catch, is rare (about 1 in 15). Its failures are "no solution", which an advisor that only
+  writes tests can't help. Per the plan, the next step would be harder problems (ARC), but
+  harder problems may just make the "no solution" failure more common.
 
 ## Phase 1: offline test power (cheap, no agent runs)
 
