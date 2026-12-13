@@ -421,5 +421,7 @@ Studio serves the models.
 - [x] Hidden tests: brute force + generator per problem, `hidden.py` validation; 42 kept, 9 dropped
 - [x] Images, manifest, `dev`/`test` split fixed (15/27); `experiments/atcoder-v3-gate.yaml`
 - [x] Phase 0 headroom gate: A0 on 15 `dev` × 1 seed: **failed** (12/15 solved; 0 of 3 failures pass the samples)
+- [x] ARC set: 15 ARC228–234 B–D problems, brute-force-judged hidden tests
+- [ ] ARC headroom gate: A0 on the 15 ARC problems × 1 seed (after H-self v2)
 - [ ] Phase 1 offline test power: GLM vs Qwen vs checklist tests against A0 solutions
 - [ ] Phase 2 agent study: `test` split (add ARC problems to reach ~40), A0 / H-tests / H-self-tests

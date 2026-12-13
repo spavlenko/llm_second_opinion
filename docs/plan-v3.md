@@ -77,6 +77,16 @@ Otherwise move to harder problems (ARC) before going on.
   writes tests can't help. Per the plan, the next step would be harder problems (ARC), but
   harder problems may just make the "no solution" failure more common.
 
+### Second try: ARC (2026-12-13)
+
+- 15 problems from ARC228–234 B–D (`analysis/atcoder/builder-arc/README.md`). All in `dev` for
+  the gate; a confirmatory test split will need more problems (ARC235 onwards).
+- No reference solutions except 3 editorial codes: each test is judged by the brute force, and
+  max-size tests are speed-only (pass = clean exit within 2x the limit). The grader can miss a
+  wrong answer that only shows at large sizes; that is a known gap.
+- Gate: `experiments/atcoder-arc-gate.yaml`, the same rule as before (20–70% solved; at least a
+  third of failures pass the samples).
+
 ## Phase 1: offline test power (cheap, no agent runs)
 
 Before running any agent arm, measure whether the advisor's tests can catch real bugs at all.
