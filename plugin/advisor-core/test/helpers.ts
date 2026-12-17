@@ -43,6 +43,7 @@ export function settings(overrides: Partial<AdvisorSettings> = {}): AdvisorSetti
     post_edit_test_failures: 2,
     local_finish_gate: false,
     require_two_hypotheses: false,
+    consult_fields: null,
     surrogates: false,
     rules: LOOSE,
     cooldown_turns: 0,

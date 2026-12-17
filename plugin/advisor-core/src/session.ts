@@ -258,6 +258,11 @@ export class AdvisorSession {
     return this.opts.config.advisor;
   }
 
+  /** The arguments the consult tool offers; configs from before the setting offer all of them. */
+  get consultFields(): readonly string[] {
+    return this.settings.consult_fields ?? ["question", "tried", "hypothesis", "hypothesis_a", "hypothesis_b", "local_precedent"];
+  }
+
   get consultEnabled(): boolean {
     return this.settings.interventions.includes("consult");
   }

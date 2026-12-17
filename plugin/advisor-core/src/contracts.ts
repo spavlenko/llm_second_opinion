@@ -33,6 +33,13 @@ export type Level = "L0" | "L1" | "L2" | "L3";
  * via the `definition` "ExitReason".
  */
 export type ExitReason = "finished" | "turn_limit" | "time_limit" | "token_limit" | "crash";
+/**
+ * An argument of the executor's `consult` tool.
+ *
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ConsultField".
+ */
+export type ConsultField = "question" | "tried" | "hypothesis" | "hypothesis_a" | "hypothesis_b" | "local_precedent";
 
 /**
  * Index of the shared contracts; use the named types below.
@@ -554,6 +561,10 @@ export interface AdvisorSettings {
    * Require `hypothesis_a`, `hypothesis_b`, and `local_precedent` in `consult` tool calls.
    */
   require_two_hypotheses: boolean;
+  /**
+   * Arguments the `consult` tool offers the executor; `question` is always offered (null: all of them).
+   */
+  consult_fields: [ConsultField, ...ConsultField[]] | null;
   /**
    * Below L3, redacted names become plausible fake names instead of `<role_N>` placeholders.
    */

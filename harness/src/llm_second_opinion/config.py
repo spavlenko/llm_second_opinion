@@ -45,6 +45,7 @@ _LATER_ADVISOR_DEFAULTS = {
     "post_edit_test_failures": 2,
     "local_finish_gate": False,
     "require_two_hypotheses": False,
+    "consult_fields": None,
 }
 _DOTENV_LINE = re.compile(r"^\s*(?:export\s+)?(\w+)\s*=\s*(.*?)\s*$")
 

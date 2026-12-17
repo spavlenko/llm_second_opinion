@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { afterEach, describe, expect, it } from "vitest";
-import advisorExtension, { ADVICE_MESSAGE, EDIT_HELD, taskText } from "../src/index.js";
+import advisorExtension, { ADVICE_MESSAGE, EDIT_HELD, consultParameters, taskText } from "../src/index.js";
 
 const schema = JSON.parse(readFileSync(new URL("../../../schemas/event.schema.json", import.meta.url), "utf8"));
 const validate = new Ajv2020({ strict: false }).compile(schema);
@@ -410,5 +410,14 @@ describe("pi extension", () => {
     expect(sentBrief).toContain("Diff footprint: 1 file(s) edited (+3 / -0 lines)");
     expect(sentBrief).toContain("Latest post-edit check: LOCAL_CMD_OK");
     expect(sentBrief).not.toContain("Repro Red->Green:");
+  });
+});
+
+describe("consultParameters", () => {
+  it("offers only the configured arguments, always with question", () => {
+    expect(Object.keys(consultParameters(["tried"]))).toEqual(["question", "tried"]);
+    expect(Object.keys(consultParameters(["question"]))).toEqual(["question"]);
+    expect(Object.keys(consultParameters(["question", "tried", "hypothesis", "hypothesis_a", "hypothesis_b", "local_precedent"])))
+      .toHaveLength(6);
   });
 });

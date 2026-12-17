@@ -203,6 +203,7 @@ export function buildRunConfig(cfg: McpServerConfig): AdvisorRunConfig {
       post_edit_test_failures: 2,
       local_finish_gate: cfg.localFinishGate,
       require_two_hypotheses: cfg.requireTwoHypotheses,
+      consult_fields: null,
       surrogates: cfg.surrogates,
       rules: {
         min_own_actions: 0,

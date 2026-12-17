@@ -38,6 +38,17 @@ class Intervention(StrEnum):
     BEFORE_DONE = "before_done"  # harness: once, when the executor stops with a change made
 
 
+class ConsultField(StrEnum):
+    """An argument of the executor's `consult` tool."""
+
+    QUESTION = "question"
+    TRIED = "tried"
+    HYPOTHESIS = "hypothesis"
+    HYPOTHESIS_A = "hypothesis_a"
+    HYPOTHESIS_B = "hypothesis_b"
+    LOCAL_PRECEDENT = "local_precedent"
+
+
 class PromptSlot(StrEnum):
     EXECUTOR_GUIDANCE = "executor_guidance"  # appended to the executor's system prompt
     CONSULT_TOOL = "consult_tool"  # the consult tool's description
@@ -219,6 +230,12 @@ class AdvisorSettings(Strict):
         default=False,
         description="Require `hypothesis_a`, `hypothesis_b`, and `local_precedent` in `consult` tool calls.",
     )
+    consult_fields: list[ConsultField] | None = Field(
+        default=None,
+        min_length=1,
+        description="Arguments the `consult` tool offers the executor; `question` is always offered "
+        "(null: all of them).",
+    )
     surrogates: bool = Field(
         default=False,
         description="Below L3, redacted names become plausible fake names instead of "
@@ -249,6 +266,8 @@ class AdvisorSettings(Strict):
         ):
             if getattr(self, name) and Intervention.CONSULT not in self.interventions:
                 raise ValueError(f"{name} needs the consult intervention (the report is a consult)")
+        if self.consult_fields is not None and ConsultField.QUESTION not in self.consult_fields:
+            raise ValueError("consult_fields must include question")
         return self
 
 

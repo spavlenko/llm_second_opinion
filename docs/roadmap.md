@@ -425,3 +425,11 @@ Studio serves the models.
 - [ ] ARC headroom gate: A0 on the 15 ARC problems × 1 seed (after H-self v2)
 - [ ] Phase 1 offline test power: GLM vs Qwen vs checklist tests against A0 solutions
 - [ ] Phase 2 agent study: `test` split (add ARC problems to reach ~40), A0 / H-tests / H-self-tests
+
+## Study 4 — the executor looks facts up (exploration, 2026-12-16/17)
+
+- [x] tb2 pilots with GLM-5.3-Flash, H-ask (`prompts/ask`): 15 tasks, 0 questions
+- [x] `consult_fields` setting; `prompts/lookup` (tool framed as offline search)
+- [x] SciCode dev tasks (`scripts/build_scicode.py`, 13/15 valid, `-bg` background variants) and smoke run
+- [ ] Advisor rule: no quoting or reconstructing named projects (SciCode provenance recall)
+- [ ] If resumed: SciCode 13 dev × 2 seeds, A0 vs H-lookup vs background ceiling; ask→self control

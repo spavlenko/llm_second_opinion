@@ -1,0 +1,74 @@
+# SciCode smoke (2026-12-16): does the SciCode task pipeline work end to end, and does GLM-5.3-Flash
+# leave headroom on it? 3 dev problems, A0, H-ask (prompts/ask) and H-lookup (prompts/lookup: the tool
+# framed as offline search, question only, no gating), Kimi answers facts, 1 seed.
+# Tasks built by scripts/build_scicode.py (runs/tasks/scicode, not in git).
+name: scicode-smoke
+tasks: ../runs/tasks/scicode/manifest-dev.yaml
+split: dev
+task_ids: [scicode-10, scicode-44, scicode-49]
+seeds: 1
+limits: {wall_minutes: 45, max_turns: 100}
+execution: {parallel: 1, cpus: 4, memory_gb: 6, grade_minutes: 10}
+
+models:
+  local:
+    base_url: "${GLM_URL:-http://192.168.7.101:18650/v1}"
+    model: GLM-5.3-Flash-abliterated-TFQ3
+    reasoning_effort: medium
+    temperature: 0.7
+    top_p: 0.95
+    api_key_env: LOCAL_API_KEY
+  advisor:
+    base_url: "${ADVISOR_URL:-https://openrouter.ai/api/v1}"
+    model: moonshotai/kimi-k3.1-pro
+    reasoning_effort: medium
+    api_key_env: ADVISOR_API_KEY
+
+prices:
+  local: {input_per_mtok: 0, output_per_mtok: 0}
+  advisor: {input_per_mtok: 0.25, output_per_mtok: 8.10}
+
+agents:
+  pi:
+    adapter: pi
+    version: "0.99.1"
+    options:
+      context_window: 160000
+      max_output_tokens: 64000
+      thinking_level_map:
+        {"off": low, minimal: low, low: low, medium: high, high: high, xhigh: max, max: max}
+      compat: {supportsReasoningEffort: true, supportsDeveloperRole: false}
+
+prompts:
+  ask: ../prompts/ask
+  lookup: ../prompts/lookup
+
+arms:
+  - {name: A0, agent: pi, executor: local}
+  - name: H-ask
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: ask
+      interventions: [consult]
+      max_consults: 6
+      reserve_for_end: 0
+      max_answer_tokens: 8000
+      field_target_words: 60
+      answer_target_words: 200
+      rules: {min_own_actions: 1, tool_cooldown_turns: 1, require_hypothesis: false, max_advice_code_lines: 5}
+  - name: H-lookup
+    agent: pi
+    executor: local
+    advisor:
+      level: L3
+      prompts: lookup
+      interventions: [consult]
+      consult_fields: [question]
+      max_consults: 8
+      reserve_for_end: 0
+      max_answer_tokens: 8000
+      field_target_words: 60
+      answer_target_words: 200
+      rules: {min_own_actions: 0, tool_cooldown_turns: 0, require_hypothesis: false, max_advice_code_lines: 5}

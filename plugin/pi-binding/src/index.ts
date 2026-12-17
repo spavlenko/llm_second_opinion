@@ -246,17 +246,7 @@ export default function advisorExtension(pi: ExtensionAPI, env: Env = process.en
       name: CONSULT_TOOL,
       label: "Consult advisor",
       description: session.consultToolDescription(),
-      parameters: Type.Object({
-        // The slot text describes the arguments; these are short labels only.
-        question: Type.String({ description: "One specific question." }),
-        tried: Type.Optional(Type.String({ description: "What you have done so far and what happened." })),
-        hypothesis: Type.Optional(Type.String({ description: "What you think causes the bug." })),
-        hypothesis_a: Type.Optional(Type.String({ description: "Primary root-cause hypothesis and planned change." })),
-        hypothesis_b: Type.Optional(Type.String({ description: "Strongest alternative root-cause hypothesis." })),
-        local_precedent: Type.Optional(
-          Type.String({ description: "How sibling functions/tests in the repo handle this case, with counts." }),
-        ),
-      }),
+      parameters: Type.Object(consultParameters(session.consultFields)),
       executionMode: "sequential",
       async execute(_toolCallId, params, signal) {
         const result = await guarded("consult tool", () => session.consultTool(params, signal));
@@ -266,6 +256,25 @@ export default function advisorExtension(pi: ExtensionAPI, env: Env = process.en
       },
     });
   }
+}
+
+/** The consult tool's arguments, limited to the arm's `consult_fields` (`question` is required). */
+export function consultParameters(fields: readonly string[]) {
+  // The slot text describes the arguments; these are short labels only.
+  const all = {
+    question: Type.String({ description: "One specific question." }),
+    tried: Type.Optional(Type.String({ description: "What you have done so far and what happened." })),
+    hypothesis: Type.Optional(Type.String({ description: "What you think causes the bug." })),
+    hypothesis_a: Type.Optional(Type.String({ description: "Primary root-cause hypothesis and planned change." })),
+    hypothesis_b: Type.Optional(Type.String({ description: "Strongest alternative root-cause hypothesis." })),
+    local_precedent: Type.Optional(
+      Type.String({ description: "How sibling functions/tests in the repo handle this case, with counts." }),
+    ),
+  };
+  // Typed as the full set: the arguments left out are optional, so the handler reads them as absent.
+  return Object.fromEntries(
+    Object.entries(all).filter(([k]) => k === "question" || fields.includes(k)),
+  ) as typeof all;
 }
 
 /** The issue inside the adapter's prompt (`<issue>...</issue>`), or the whole prompt. */

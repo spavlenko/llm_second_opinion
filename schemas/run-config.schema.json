@@ -155,6 +155,22 @@
           "description": "Require `hypothesis_a`, `hypothesis_b`, and `local_precedent` in `consult` tool calls.",
           "type": "boolean"
         },
+        "consult_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ConsultField"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Arguments the `consult` tool offers the executor; `question` is always offered (null: all of them)."
+        },
         "surrogates": {
           "default": false,
           "description": "Below L3, redacted names become plausible fake names instead of `<role_N>` placeholders.",
@@ -212,6 +228,7 @@
         "post_edit_test_failures",
         "local_finish_gate",
         "require_two_hypotheses",
+        "consult_fields",
         "surrogates",
         "rules",
         "cooldown_turns",
@@ -220,6 +237,19 @@
       ],
       "title": "AdvisorSettings",
       "type": "object"
+    },
+    "ConsultField": {
+      "description": "An argument of the executor's `consult` tool.",
+      "enum": [
+        "question",
+        "tried",
+        "hypothesis",
+        "hypothesis_a",
+        "hypothesis_b",
+        "local_precedent"
+      ],
+      "title": "ConsultField",
+      "type": "string"
     },
     "ConsultRules": {
       "additionalProperties": false,
