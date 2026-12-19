@@ -394,7 +394,8 @@ Studio serves the models.
   - [x] `tb2-dev` matched pilot in place of tuning: A0 8/18, H-self 9/18, H-check 11/18 (1 seed). Did not hold on `test`.
 - [x] Phase 5, reduced (2026-12-07, see spec decision log): `tb2-final`, 24 `test` tasks × 2 seeds, Qwen 27B only, A0 / H-self / H-check: **30 / 27 / 26 of 48**, no significant difference ([study2-results.md](study2-results.md)). 28 of 35 H-check briefs carried the edit-telemetry bug, which does not explain the null
   - [x] Nemotron 30B-A3B on `py2026` `dev` (20 tasks, 1 seed): A0 5, H-self 4, H-check 3
-  - [ ] Rerun `tb2-final` H-check and H-self with the telemetry fix (new pre-registration)
+  - [x] Rerun `tb2-final` H-check with the telemetry fix (`tb2-final-v2`, pre-registered): **28/48** against A0 30/48, +4/−6, p = 0.75 ([study2-results.md](study2-results.md) §1.1)
+  - [ ] ~~H-self v2~~ — stopped at 31/48 items when the project wrapped up (2026-12-19); not reported
   - [ ] Optional: the `rebench-2026-py-v2` `test` split (25 tasks) with Nemotron, pre-registered
 - [ ] ~~Phase 5 as planned~~ — pre-registered run on the unseen `test` split, 30–40 tasks × 3 seeds, both
       executors: A0, L-best2, `H-self` ($0 self-critic control), `H-check`,
@@ -416,6 +417,8 @@ Studio serves the models.
 
 ## Study 3 — the advisor writes tests ([plan-v3.md](plan-v3.md))
 
+Parked 2026-12-19 after the ABC gate failed; the open items below are not planned.
+
 - [x] Plan drafted; builder decided (Claude in the working sessions)
 - [x] Scrape ABC472–488 E–G, fetch editorial references, AtCoder-like judge image (`Dockerfile.v3`)
 - [x] Hidden tests: brute force + generator per problem, `hidden.py` validation; 42 kept, 9 dropped
@@ -427,6 +430,8 @@ Studio serves the models.
 - [ ] Phase 2 agent study: `test` split (add ARC problems to reach ~40), A0 / H-tests / H-self-tests
 
 ## Study 4 — the executor looks facts up (exploration, 2026-12-16/17)
+
+Parked 2026-12-19: exploration only, no result to report.
 
 - [x] tb2 pilots with GLM-5.3-Flash, H-ask (`prompts/ask`): 15 tasks, 0 questions
 - [x] `consult_fields` setting; `prompts/lookup` (tool framed as offline search)

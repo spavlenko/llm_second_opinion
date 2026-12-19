@@ -351,6 +351,10 @@ Details and the per-item checks are in [study2-results.md](study2-results.md).
   the `dev` gain did not hold on `test`. A plugin bug told the advisor that no files had been
   edited in 28 of 35 `test` briefs. On the 15 items where every brief had it, H-check and A0
   both resolved 4, so the bug does not account for the result.
+- **Rerun with the bug fixed (added 2026-12-19).** Pre-registered before the run: H-check
+  again on the same 48 items with the fixed plugin, against the same A0. It resolved 28 of 48
+  (+4 / −6, McNemar p = 0.75, 95% CI −14.6..+6.2 pt), and 5 of 18 on the hard tasks against
+  A0's 8. The matching H-self rerun was stopped at 31 of 48 items and isn't reported.
 - **A weaker executor.** Nemotron 3.5 Lightning 30B-A3B (3B active) on the 20 Python `dev`
   tasks: A0 5, H-self 4, H-check 3. The advisor won no task the executor lost alone. This is
   `dev` data with one seed.

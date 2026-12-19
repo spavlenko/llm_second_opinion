@@ -26,7 +26,8 @@ model's.
 1. On the pre-registered Terminal-Bench 2 `test` split, H-check did not beat the executor
    alone (26/48 against 30/48, p = 0.34) nor the local self-critic (26/48 against 27/48,
    p = 1.0). All three arms tie on the medium tasks (22/30); the differences are on the hard
-   ones, and none is significant.
+   ones, and none is significant. A pre-registered rerun of H-check with the telemetry bug
+   fixed (section 1.1) scored 28/48 against the same 30/48 (p = 0.75): still no gain.
 2. With a much weaker executor (Nemotron, 3B active) on post-cutoff Python `dev` tasks, the
    order was the same: A0 5/20, H-self 4/20, H-check 3/20. Small and `dev` only.
 3. A local referee that picks between two patches already on disk (DiffReferee v2) chose the
@@ -85,7 +86,29 @@ yet). The bug was fixed after the run. It does not explain the null result:
 - The `tb2-dev` pilot that looked positive ran with the same bug.
 
 Of the three consulted losses first blamed on the bug, only `chess-best-move` s1 was exposed
-to it. A rerun of `tb2-final` with the fix would settle the question; it has not been run.
+to it. The rerun with the fix is in section 1.1.
+
+### 1.1 Rerun with the telemetry fix (`tb2-final-v2`, 2026-12-13)
+
+Pre-registered in the spec decision log before the run: H-check rerun on the same 24 `test`
+tasks and 2 seeds with the fixed plugin, nothing else changed (`experiments/tb2-final-v2.yaml`).
+A0 never sees a brief, so its `tb2-final` run (30/48) is reused.
+
+| Arm | All (48) | Hard (18) | Medium (30) | Advisor output tokens | Cloud cost |
+|---|---:|---:|---:|---:|---:|
+| A0 (from `tb2-final`) | 30 (62.5%) | 8 | 22 | — | $0 |
+| H-check v1 (bug) | 26 (54.2%) | 4 | 22 | 44,089 | $0.066 |
+| H-check v2 (fixed) | 28 (58.3%) | 5 | 23 | 57,558 | $0.085 |
+
+- H-check v2 against A0 (primary): +4 / −6, McNemar p = 0.75, task-clustered bootstrap 95% CI
+  −14.6..+6.2 pt. Hard tasks +1 / −4 (p = 0.38).
+- H-check v2 against v1: +5 / −3, p = 0.73. Fixing the telemetry moved little.
+- The fix works: 39 briefs over 24 consulted items. 23 say "0 files edited", and all 23 are
+  true at that point; the other 16 report 1–8 files.
+- One crash (`extract-moves-from-video` s1) was a context overflow in `pi`, not the advisor;
+  every arm scores 0 on that task.
+- H-self v2, the secondary comparison, was paused for the Study 3 gate and stopped at 31 of 48
+  items (17 resolved). It isn't reported as a result.
 
 ## 2. Small executor on post-cutoff Python (`py2026-nemotron-dev`)
 

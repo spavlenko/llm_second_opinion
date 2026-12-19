@@ -9,6 +9,11 @@ through abstracted briefs. Every run is scored on **capability** (was the issue 
 **cost** (advisor tokens and money), and **exposure** (what left the machine). Everything
 sent to the advisor is logged, so exposure is measured, not assumed.
 
+**Start here:** the numbers are in [docs/results-final.md](docs/results-final.md) (Study 1)
+and [docs/study2-results.md](docs/study2-results.md) (Study 2); the formal write-up is
+[docs/paper.md](docs/paper.md). To rebuild the tables without a GPU or API keys, see
+[Reproducing the tables](#reproducing-the-tables).
+
 ## The research
 
 ### Question
@@ -111,7 +116,10 @@ the reference fix passes twice.
 
 Two studies are done. Study 1 (October 2026, Kimi K3 advisor, C++ tasks) is below. Study 2
 (December 2026, GLM-5.3 advisor, a check-only help policy, Terminal-Bench 2 and post-cutoff
-Python tasks, Qwen 27B served from a Mac Studio) is summarised after it.
+Python tasks, Qwen 27B served from a Mac Studio) is summarised after it. Two follow-ups,
+Study 3 (the advisor writes tests, AtCoder/ARC) and Study 4 (the executor looks facts up,
+SciCode), were explored and then parked with no results to report; see
+[Parked follow-ups](#parked-follow-ups).
 
 ### Study 1
 
@@ -143,6 +151,7 @@ Details in [docs/study2-results.md](docs/study2-results.md).
 | Run | Items | A0 | H-self | H-check | H-check − A0, 95% CI | McNemar p |
 | --- | --- | --- | --- | --- | --- | --- |
 | Terminal-Bench 2 `test`, pre-registered (24 tasks, 2 seeds) | 48 | 63% | 56% | 54% | −8 pt, −21..+6 | 0.34 |
+| Same, H-check rerun with the telemetry fix (pre-registered) | 48 | 63% | — | 58% | −4 pt, −15..+6 | 0.75 |
 | Post-cutoff Python `dev`, Nemotron 30B-A3B executor (20 tasks) | 20 | 25% | 20% | 15% | −10 pt | — |
 
 - **No gain again.** A code-free advisor, consulted on a trigger and told only to falsify,
@@ -150,6 +159,7 @@ Details in [docs/study2-results.md](docs/study2-results.md).
   `dev` pilot (8 → 11 of 18) did not hold on `test`.
 - **A known bug, not the cause.** A plugin bug told the advisor "no files edited" in 28 of 35
   `test` briefs; the items it touched came out level (4 and 4), so it does not explain the result.
+  A pre-registered rerun with the bug fixed scored 28/48 against A0's 30/48 (p = 0.75).
 - **A local lead.** A local referee that builds and tests both Study 1 patches and picks one
   resolved 25/63 against A0's 22/63 (+4 / −1, p = 0.38). The same referee over two plain A0
   runs scored 23/61 against 25/61 (p = 0.69), so the advisor's run adds nothing measurable.
@@ -178,6 +188,19 @@ Built and tested:
 - **Mock model server:** CI and development run without a GPU or API keys.
 
 Progress is tracked in [docs/roadmap.md](docs/roadmap.md).
+
+### Parked follow-ups
+
+- **Study 3, the advisor writes tests** ([docs/plan-v3.md](docs/plan-v3.md)). The headroom gate
+  on 15 AtCoder ABC E–G problems failed: Qwen alone solved 12/15, and none of its 3 failures
+  passed the samples, so extra tests had nothing to catch. A harder ARC228–234 set (15
+  problems) is built but its gate was never run.
+- **Study 4, the executor looks facts up.** GLM-5.3-Flash as the executor almost never used a
+  fact-question tool (0 questions in 15 Terminal-Bench runs; a few once the tool was framed as
+  offline search). On SciCode the questions turned into asking the advisor to recall a named
+  public repository from memory, which it did inconsistently. A one-seed smoke run, no result.
+
+Both are written up run by run in [docs/lab-notes.md](docs/lab-notes.md).
 
 ## Repository layout
 
@@ -282,6 +305,31 @@ bench tasks freeze mswe-mini-cpp --version mswe-mini-cpp-v2 --out ../tasks/manif
 bench tasks freeze mswe-full-cpp --version mswe-full-cpp-v1 \
   --out ../tasks/manifests/mswe-full-cpp-v1.yaml --keep-splits ../tasks/manifests/mswe-mini-cpp-v2.yaml
 ```
+
+## Reproducing the tables
+
+No GPU, model server or API key is needed: the analysis reads the run ledgers. `runs/` is not
+in git; the Study 1 runs are in the data archive described in [docs/data.md](docs/data.md).
+
+```sh
+cd harness && python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && cd ..
+mkdir -p /tmp/lso && tar -xzf lso-runs-2026-10-18.tar.gz -C /tmp/lso
+LSO_RUNS=/tmp/lso harness/.venv/bin/python analysis/results.py     # docs/results-final.md, figures
+harness/.venv/bin/bench report experiments/final-offline.yaml --runs-dir /tmp/lso
+```
+
+The Study 2 runs are not in that archive yet. With them in `runs/`, `bench report` gives the
+per-arm tables:
+
+```sh
+harness/.venv/bin/bench report experiments/tb2-final.yaml        # A0 and H-check v1
+harness/.venv/bin/bench report experiments/tb2-final-self.yaml   # H-self
+harness/.venv/bin/bench report experiments/tb2-final-v2.yaml     # H-check v2 (no A0 arm)
+harness/.venv/bin/bench report experiments/py2026-nemotron-dev.yaml
+```
+
+The v2 rerun reuses `tb2-final`'s A0, which lives in the other ledger, so its paired comparison
+was computed across the two ledgers rather than by `bench report`.
 
 ## License
 

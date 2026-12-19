@@ -35,3 +35,7 @@ runs/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Unpublished drafts (kept local)
+docs/article.md
+docs/linkedin-draft.md
